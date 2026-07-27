@@ -123,12 +123,14 @@ Uptime Kuma導入の調査中に発覚。原因は`/var/cache/samba`・`/var/lib
 構成にした（コンテナ側の攻撃面から実行権限を切り離す狙い）。有効化には`.env`への
 `DISCORD_OWNER_ID`設定とBotロールへの「Add Reactions」権限付与が必要（いずれも実施者の手動作業）。
 
-## 7. GPU PC連携の効率化（関連: 01_hardware.md, 04_ai-butler.md）
+## 7. GPU推論ノード連携の効率化（関連: 01_hardware.md, 04_ai-butler.md, guide/22）
+
+自作PCではなく既存のRTX3060Tiラップトップをdual boot化して転用する形で2026-07-27に実装。
 
 | 提案 | 内容 | 優先度 |
 |-----|------|------|
-| Wake-on-LAN | 現サーバーからGPU PCへWoLパケットを送り，Ollama利用時に自動起動できるようにする（毎回手動で電源を入れる手間を削減） | P2 |
-| ヘルスチェック連携 | Butler BotがOllamaエンドポイントの疎通を確認し，GPU PC停止中はGemini APIへ自動フォールバックする処理を早めに実装（既存方針の具体化） | P1 |
+| Wake-on-LAN | 現サーバーからGPU推論ノードへWoLパケットを送り，Ollama利用時に自動起動できるようにする | 却下（2026-07-27。この機体はACアダプタの供給を上回る負荷が続くとバッテリーが減る電源事情があり，遠隔での電源ON/OFF自動化は追加の負荷・事故要因になるため見送り。アイドル〜軽負荷なら繋ぎっぱなしで問題ないため，普段からLinux側を起動しておく運用で代替。詳細: guide/22） |
+| ヘルスチェック連携 | Butler BotがOllamaエンドポイントの疎通を確認し，GPU推論ノード停止中はGemini APIへ自動フォールバックする処理を実装 | ~~P1~~ 完了（2026-07-27。専用のヘルスチェックコードは書かず，litellmの`ollama-gpu`モデルに`fallbacks: [gemini-2.5-flash-vertex]`を設定し，`num_retries: 1`/`request_timeout: 30`で短時間に自動切替する構成にした。deepseek-chatと同じ実証済みパターンの再利用） |
 
 ## 7.1 Dockerログローテーション（新規発見・完了、2026-07-05）
 

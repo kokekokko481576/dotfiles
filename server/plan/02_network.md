@@ -11,14 +11,16 @@
 ```
 [スマホ]──┐
 [ノートPC]─┤  Tailscale Mesh VPN  ├──[現サーバー 100.x.x.1]
-[外出先PC]─┘                          └──[自作GPU PC 100.x.x.2]（将来）
+[外出先PC]─┘                          └──[GPU推論ノード 100.x.x.2]
+                                          （RTX3060Ti dual bootラップトップ、Linux起動時のみ）
 ```
 
 ### Tailscale 設定方針
 
 | 設定項目 | 方針 |
 |---------|------|
-| MagicDNS | 有効化。`server`・`gpu-pc` でホスト名アクセス |
+| MagicDNS | 有効化。`kokko-server-pavilion`・GPU推論ノード(実際のホスト名は`tailscale status`で確認、
+  `server/.env`の`GPU_NODE_OLLAMA_URL`に設定)でホスト名アクセス |
 | Subnet routes | 必要に応じて自宅 LAN 全体を公開（例：192.168.1.0/24）|
 | Exit node | 不要（セキュリティ重視なら現サーバーを Exit node にもできる）|
 | ACL | デフォルト（個人利用なので全デバイス間通信を許可）|
@@ -70,4 +72,4 @@ Docker ネットワーク内の内部ポートのみ。
 | Immich | 2283 | Tailscale 経由 |
 | Discord Bot | - | アウトバウンドのみ |
 | Whisper API | 9000 | 内部通信のみ |
-| Ollama（GPU PC）| 11434 | GPU PC 起動時のみ |
+| Ollama（GPU推論ノード）| 11434 | ラップトップのLinux起動時のみ。詳細: `guide/22_GPU推論ノード設定.md` |

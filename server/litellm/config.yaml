@@ -20,6 +20,17 @@ model_list:
     litellm_params:
       model: deepseek/deepseek-reasoner
       api_key: os.environ/DEEPSEEK_API_KEY
+  # GPU推論ノード(RTX3060Ti dual bootラップトップ)のOllama。Tailscale経由。
+  # laptop側でserver/scripts/setup_gpu_node.shを実行後、server/.envの
+  # GPU_NODE_OLLAMA_URL に "http://<tailscaleホスト名>:11434" を設定して使う。
+  # dual bootでLinux未起動/未接続の間はapi_baseに到達できず、下のfallbacksで
+  # deepseekと同じパターンでGeminiへ自動的に逃げる(呼び出し側は壊れない)。
+  # モデル名はsetup_gpu_node.shの既定(qwen2.5:7b)と合わせること。変える場合は
+  # 両方書き換える。
+  - model_name: ollama-gpu
+    litellm_params:
+      model: ollama/qwen2.5:7b
+      api_base: os.environ/GPU_NODE_OLLAMA_URL
 
 litellm_settings:
   drop_params: true
@@ -34,3 +45,4 @@ litellm_settings:
     - gemini-2.5-flash-vertex: ["gemini-2.5-pro-vertex"]
     - deepseek-chat: ["gemini-2.5-flash-vertex"]
     - deepseek-reasoner: ["gemini-2.5-pro-vertex"]
+    - ollama-gpu: ["gemini-2.5-flash-vertex"]

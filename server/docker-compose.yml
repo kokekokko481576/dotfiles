@@ -203,6 +203,10 @@ services:
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
       # DeepSeek(config.yamlのdeepseek-*モデル用)。未設定なら空で、呼ばれてもfallbackでGeminiへ
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      # GPU推論ノード(RTX3060Ti dual bootラップトップ、config.yamlのollama-gpu用)。
+      # 未設定/未起動時は空文字列でapi_base解決に失敗するだけなので、fallbackでGeminiへ
+      # (guide/22_GPU推論ノード設定.md参照)
+      - GPU_NODE_OLLAMA_URL=${GPU_NODE_OLLAMA_URL:-}
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     restart: always
     mem_limit: 1536m
