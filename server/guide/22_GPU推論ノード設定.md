@@ -92,6 +92,16 @@ litellmの`request_timeout: 30`・`num_retries: 1`設定によって短時間で
 執事bot(`server/.env`の`BUTLER_LLM_MODEL`)や手動実行(`ask.py`相当)で明示的に
 `ollama-gpu`を指定した場合にこのフォールバックが効く。
 
+## tools付きリクエストの扱い(既知の制約)
+
+qwen2.5:7b(量子化7B級)はOpenAI形式の`tools`/`functions`パラメータを渡されると、
+実際には無関係なツールのJSONスキーマをそのまま出力してしまう不具合がある
+(OpenWebUI・litellm自体のバグではなく、モデルの tool-calling 処理が弱いため)。
+これを回避するため、`litellm/strip_tools_ollama_gpu.py`のcallbackで`ollama-gpu`宛の
+リクエストから`tools`/`tool_choice`/`functions`/`function_call`を機械的に除去している
+(`config.yaml`の`litellm_settings.callbacks`で登録)。tool呼び出しが必要な用途では
+`ollama-gpu`ではなくdeepseek-chat/geminiを使うこと。
+
 **task-agent/karakeep/OpenWebUIの`OLLAMA_BASE_URL`は意図的に変更していない** —
 既存の常時稼働CPU Ollamaコンテナ(`ollama`)をそのまま安全網として残し、`ollama-gpu`は
 litellm経由でのみ使う「追加の高性能オプション」という位置づけにしている。dual bootで

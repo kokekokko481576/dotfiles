@@ -197,6 +197,7 @@ services:
     image: ghcr.io/berriai/litellm:main-stable
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
+      - ./litellm/strip_tools_ollama_gpu.py:/app/strip_tools_ollama_gpu.py:ro
       - ./vertex-sa.json:/app/vertex-sa.json:ro
     environment:
       - GOOGLE_APPLICATION_CREDENTIALS=/app/vertex-sa.json

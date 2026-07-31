@@ -34,6 +34,10 @@ model_list:
 
 litellm_settings:
   drop_params: true
+  # ollama-gpu(qwen2.5:7b)はtools/functions付きリクエストを渡すと無関係な
+  # ツールのJSONスキーマをそのまま出力してしまう不具合があるため、このモデル宛の
+  # リクエストからtools系パラメータを機械的に取り除く。strip_tools_ollama_gpu.py参照。
+  callbacks: ["strip_tools_ollama_gpu.strip_tools_instance"]
   # 429などで延々リトライして呼び出し側がタイムアウトするのを防ぐ。
   # 1回だけリトライして、ダメなら下のfallbacksへ即移る。
   num_retries: 1
