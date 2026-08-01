@@ -68,6 +68,8 @@ PC での長い対話や、モデル切替が必要な場面で使用。
   フォールバック: GPU推論ノード停止中はlitellmのfallbacks設定でVertex AI Geminiに
            自動切替（deepseek-chatと同じ実証済みパターン。num_retries: 1 /
            request_timeout: 30 で短時間に切替）
+  Phase 3(構想中): tool-calling専用モデル + qwenの二段構成でAPI費用をさらに削減。
+           詳細・未検証事項は `plan/19_ollama-tool-router.md` 参照
 ```
 
 既存のtask-agent/karakeep等が使う常時稼働CPU Ollama(`ollama`コンテナ)はそのまま
