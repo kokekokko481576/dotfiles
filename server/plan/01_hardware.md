@@ -41,13 +41,19 @@ Phase 1 では Gemini API を使い、ローカル推論は Phase 2 以降（GPU
 
 ## GPU推論ノード（2026-07-27〜導入）
 
-自作PCではなく、既存のRTX3060Ti搭載ラップトップをdual boot化して転用することにした
+自作PCではなく、既存のRTX3050Ti搭載ラップトップをdual boot化して転用することにした
 （詳細・セットアップ手順: `guide/22_GPU推論ノード設定.md`）。
+
+**2026-08-01訂正**: 導入時のdocsは「RTX3060Ti（VRAM 8GB）」と誤記していたが、実機
+（`kokko-rm7c-r35t`）で`nvidia-smi`確認したところ実際はRTX3050Ti Laptop GPU（VRAM 4GB）
+だった。既に運用中の`qwen2.5:7b`(Q4)も`ollama ps`で47%/53% CPU/GPU分散になっており、
+VRAMに収まりきっていない。`plan/19_ollama-tool-router.md`の二段構成検討にはこの実VRAM(4GB)を
+前提にすること。
 
 | 項目 | 状況 |
 |-----|------|
 | 役割 | 私物ラップトップ 兼 推論サーバー（Linux起動時のみ、常時稼働ではない）|
-| GPU | RTX3060Ti（VRAM 8GB）|
+| GPU | RTX3050Ti Laptop GPU（VRAM 4GB）|
 | OS | dual boot（Windows + Ubuntu）。ゲーム等GPUフル稼働時はWindows、推論用途で
       使う時はLinux、という運用 |
 | 電源事情 | ACアダプタの供給を上回る負荷（ゲーム等）が続くとバッテリーが減っていく機体。

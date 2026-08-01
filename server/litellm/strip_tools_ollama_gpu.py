@@ -1,5 +1,5 @@
 """
-ollama-gpu(qwen2.5:7b, RTX3060Tiラップトップ)向けのlitellm pre-call hook。
+ollama-gpu(qwen2.5:7b, RTX3050Tiラップトップ)向けのlitellm pre-call hook。
 
 1. tools/functions付きリクエストを渡されると、実際には無関係なツールのJSON
    スキーマをそのまま出力してしまう(量子化7B級モデルのtool-calling処理が弱い

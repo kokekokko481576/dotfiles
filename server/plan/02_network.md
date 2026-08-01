@@ -12,7 +12,7 @@
 [スマホ]──┐
 [ノートPC]─┤  Tailscale Mesh VPN  ├──[現サーバー 100.x.x.1]
 [外出先PC]─┘                          └──[GPU推論ノード 100.x.x.2]
-                                          （RTX3060Ti dual bootラップトップ、Linux起動時のみ）
+                                          （RTX3050Ti dual bootラップトップ、Linux起動時のみ）
 ```
 
 ### Tailscale 設定方針

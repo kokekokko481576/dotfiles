@@ -17,7 +17,8 @@ log_ok()   { echo -e "${COLOR_GREEN}[OK]${COLOR_RESET} $1"; }
 log_warn() { echo -e "${COLOR_YELLOW}[WARN]${COLOR_RESET} $1"; }
 log_err()  { echo -e "${COLOR_RED}[ERROR]${COLOR_RESET} $1"; }
 
-# 8GB VRAM(RTX3060Ti)前提の既定モデル。変えたい場合は引数で渡す:
+# 実機は4GB VRAM(RTX3050Ti)。qwen2.5:7b(Q4)は既にCPU/GPU分散で動作中(ollama ps参照)。
+# 変えたい場合は引数で渡す:
 #   bash scripts/setup_gpu_node.sh qwen2.5:14b
 OLLAMA_MODEL="${1:-qwen2.5:7b}"
 

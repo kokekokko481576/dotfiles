@@ -20,7 +20,7 @@ model_list:
     litellm_params:
       model: deepseek/deepseek-reasoner
       api_key: os.environ/DEEPSEEK_API_KEY
-  # GPU推論ノード(RTX3060Ti dual bootラップトップ)のOllama。Tailscale経由。
+  # GPU推論ノード(RTX3050Ti dual bootラップトップ)のOllama。Tailscale経由。
   # laptop側でserver/scripts/setup_gpu_node.shを実行後、server/.envの
   # GPU_NODE_OLLAMA_URL に "http://<tailscaleホスト名>:11434" を設定して使う。
   # dual bootでLinux未起動/未接続の間はapi_baseに到達できず、下のfallbacksで
@@ -30,6 +30,13 @@ model_list:
   - model_name: ollama-gpu
     litellm_params:
       model: ollama/qwen2.5:7b
+      api_base: os.environ/GPU_NODE_OLLAMA_URL
+  # 同じGPU推論ノード上の別モデル枠。tool-calling専用ファインチューン(plan/19参照)。
+  # ollama-gpuとは別名にすることで、strip_tools_ollama_gpu.pyのtools剥ぎ取りhook
+  # (TARGET_MODEL="ollama-gpu"のみに反応)の対象外になり、toolsがそのまま届く。
+  - model_name: ollama-gpu-tools
+    litellm_params:
+      model: ollama/llama3-groq-tool-use:8b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
 
 litellm_settings:
@@ -50,3 +57,4 @@ litellm_settings:
     - deepseek-chat: ["gemini-2.5-flash-vertex"]
     - deepseek-reasoner: ["gemini-2.5-pro-vertex"]
     - ollama-gpu: ["gemini-2.5-flash-vertex"]
+    - ollama-gpu-tools: ["gemini-2.5-flash-vertex"]

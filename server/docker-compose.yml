@@ -204,7 +204,7 @@ services:
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
       # DeepSeek(config.yamlのdeepseek-*モデル用)。未設定なら空で、呼ばれてもfallbackでGeminiへ
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
-      # GPU推論ノード(RTX3060Ti dual bootラップトップ、config.yamlのollama-gpu用)。
+      # GPU推論ノード(RTX3050Ti dual bootラップトップ、config.yamlのollama-gpu用)。
       # 未設定/未起動時は空文字列でapi_base解決に失敗するだけなので、fallbackでGeminiへ
       # (guide/22_GPU推論ノード設定.md参照)
       - GPU_NODE_OLLAMA_URL=${GPU_NODE_OLLAMA_URL:-}
@@ -274,6 +274,9 @@ services:
       # 会話モデル。既定はGemini。DeepSeek導入時は server/.env に DEEPSEEK_API_KEY を入れ
       # BUTLER_LLM_MODEL=deepseek-chat にするとDeepSeekへ切替(litellm経由、失敗時はGemini)。
       - LLM_MODEL=${BUTLER_LLM_MODEL:-gemini-2.5-flash-vertex}
+      # 二段構成(plan/19)。tool判断だけをこのモデルに担当させ、最終回答はLLM_MODELが
+      # 生成し直す。未設定ならLLM_MODEL一本の従来動作(既定は無効)。
+      - TOOL_LLM_MODEL=${BUTLER_TOOL_LLM_MODEL:-}
       # 送る会話履歴の上限メッセージ数(読み過ぎ抑制)。未設定なら bot.py の既定
       - HISTORY_MAX_MESSAGES=${HISTORY_MAX_MESSAGES:-16}
     restart: unless-stopped

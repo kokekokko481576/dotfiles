@@ -63,7 +63,7 @@ PC での長い対話や、モデル切替が必要な場面で使用。
 [LLM バックエンド]
   Phase 1: Vertex AI Gemini（LiteLLM経由、GEMINI_API_KEYクレジット枯渇のためこちらに移行）
   Phase 2: Ollama on GPU推論ノード（Tailscale経由、litellmの ollama-gpu モデル。
-           実装済み: 2026-07-27。RTX3060Ti dual bootラップトップ、詳細は
+           実装済み: 2026-07-27。RTX3050Ti dual bootラップトップ、詳細は
            `guide/22_GPU推論ノード設定.md`）
   フォールバック: GPU推論ノード停止中はlitellmのfallbacks設定でVertex AI Geminiに
            自動切替（deepseek-chatと同じ実証済みパターン。num_retries: 1 /

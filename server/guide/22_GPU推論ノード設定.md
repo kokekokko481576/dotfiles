@@ -1,8 +1,12 @@
-# GPU推論ノード設定(RTX3060Ti dual bootラップトップ)
+# GPU推論ノード設定(RTX3050Ti dual bootラップトップ)
 
 母艦(kokko-server-pavilion)はGPU無しでCPU推論のみ(`plan/01_hardware.md`)。
-自室にあるRTX3060Ti搭載ラップトップをdual boot化し、Linux起動時だけOllamaのGPU推論を
-受け持たせる「計算担当」ノードにする(`plan/04_ai-butler.md` Phase 2)。
+自室にあるRTX3050Ti搭載ラップトップ(VRAM 4GB)をdual boot化し、Linux起動時だけOllamaの
+GPU推論を受け持たせる「計算担当」ノードにする(`plan/04_ai-butler.md` Phase 2)。
+
+**2026-08-01訂正**: 導入初期のdocsはRTX3060Ti(8GB)と誤記していたが、実機
+(`kokko-rm7c-r35t`)は`nvidia-smi`確認でRTX3050Ti Laptop GPU(VRAM 4GB)。以下の
+VRAM関連の記述は4GB基準に読み替えること。
 
 ## 前提
 
@@ -139,7 +143,9 @@ litellm経由でのみ使う「追加の高性能オプション」という位�
 
 ## 現実的にできること
 
-RTX3060Ti(8GB VRAM)は7B級のQ4/Q5量子化モデルが快適に動く帯(`plan/01_hardware.md`の
-VRAM目安表参照)。現状のCPU推論Ollama(3B級限定)より明確に強化されるが、
+実機はRTX3050Ti(VRAM 4GB)で、`plan/01_hardware.md`のVRAM目安表(8GB=7B(Q4)快適)には
+届いていない。実際`qwen2.5:7b`(Q4)も`ollama ps`で47%/53% CPU/GPU分散になっており、
+7B級モデルはVRAMからあふれてCPUオフロードが発生した状態で動いている(動作はするが
+フル速度ではない)。それでも現状のCPU推論Ollama(3B級限定)よりは明確に強化されており、
 Gemini/DeepSeekのフロンティア級には及ばないため、プライバシー重視やコストを気にせず
 回したいタスクの選択肢という位置づけ。

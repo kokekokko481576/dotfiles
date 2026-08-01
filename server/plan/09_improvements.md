@@ -125,7 +125,9 @@ Uptime Kuma導入の調査中に発覚。原因は`/var/cache/samba`・`/var/lib
 
 ## 7. GPU推論ノード連携の効率化（関連: 01_hardware.md, 04_ai-butler.md, guide/22）
 
-自作PCではなく既存のRTX3060Tiラップトップをdual boot化して転用する形で2026-07-27に実装。
+自作PCではなく既存のRTX3050Tiラップトップをdual boot化して転用する形で2026-07-27に実装
+（当初docsではRTX3060Ti(8GB)と誤記していたが、実機はRTX3050Ti(4GB)。2026-08-01訂正、
+詳細: `01_hardware.md`）。
 
 | 提案 | 内容 | 優先度 |
 |-----|------|------|

@@ -31,6 +31,11 @@ CHANNEL_CHAT        = int(os.environ.get("DISCORD_CHANNEL_CHAT", "0"))
 LITELLM_BASE_URL    = os.environ.get("LITELLM_BASE_URL", "http://litellm:4000/v1")
 LITELLM_MASTER_KEY  = os.environ["LITELLM_MASTER_KEY"]
 LLM_MODEL           = os.environ.get("LLM_MODEL", "gemini-2.5-flash-vertex")
+# 二段構成(plan/19_ollama-tool-router.md 案A)。設定した場合、エージェントループの
+# tool判断はこのモデル(例: ollama-gpu-tools)が担当し、tool_callsを返さなくなった
+# 最後のターンだけLLM_MODELに同じ会話履歴を渡して最終回答を生成させ直す。
+# 空(未設定)なら従来通りLLM_MODEL一本でループする(既定は無効、安全側デフォルト)。
+TOOL_LLM_MODEL      = os.environ.get("TOOL_LLM_MODEL", "")
 CONTEXT_DIR         = Path(os.environ.get("CONTEXT_DIR", "/app/context"))
 CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -694,15 +699,24 @@ async def run_agent_turn(channel, requester, messages: list) -> tuple[str, list]
     思い出す手がかりになる。
     """
     actions: list[str] = []
+    tool_model = TOOL_LLM_MODEL or LLM_MODEL
     for _ in range(MAX_TOOL_ITERATIONS):
         response = await llm_client.chat.completions.create(
-            model=LLM_MODEL,
+            model=tool_model,
             messages=messages,
             tools=agent_tools.TOOLS,
         )
         choice = response.choices[0].message
         tool_calls = choice.tool_calls or []
         if not tool_calls:
+            if TOOL_LLM_MODEL and TOOL_LLM_MODEL != LLM_MODEL:
+                # 二段構成: tool判断担当の文面は使わず、最終回答はLLM_MODEL(qwen等)に
+                # 同じ会話履歴(tools無し)を渡して自然な日本語で生成させ直す。
+                final = await llm_client.chat.completions.create(
+                    model=LLM_MODEL,
+                    messages=messages,
+                )
+                return final.choices[0].message.content or "", actions
             return choice.content or "", actions
 
         messages.append({
