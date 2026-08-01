@@ -102,6 +102,35 @@ qwen2.5:7b(量子化7B級)はOpenAI形式の`tools`/`functions`パラメータ�
 (`config.yaml`の`litellm_settings.callbacks`で登録)。tool呼び出しが必要な用途では
 `ollama-gpu`ではなくdeepseek-chat/geminiを使うこと。
 
+同じcallbackで、`ollama-gpu`宛リクエストの先頭に「必ず日本語で答える」旨のsystem
+messageも強制挿入している(qwenは中国語混在癖があるため、日本語指示だけでは
+弱く、中国語での応答を明示的に禁止する強めの文言にしてある)。
+
+## Web検索(全モデル共通、tool-callingに依存しない方式)
+
+Gemini(Vertex AI)は`tools=[{"googleSearch": {}}]`(Grounding with Google Search)で
+検索できるが、これはVertex AI固有の機能でOllama/qwenには無い。また
+`GOOGLE_CSE_API_KEY`/`GOOGLE_CSE_ID`(Google Custom Search JSON API)は
+プロジェクト側でAPI自体が無効化されたままで403になる(`ai/src/web_tools.py`の
+コメント参照、解消するにはGoogle Cloud ConsoleでCustom Search APIを有効化する
+必要があるが未対応)。
+
+そこで`search-bridge`サービス(`ai/src/search_bridge.py`)を追加し、OpenWebUIの
+「External Web Search」エンジンとして登録した。仕組み:
+
+- OpenWebUIがユーザーのWeb Searchトグル操作時に`search-bridge`へPOSTする
+  (`{query, count}` / `Authorization: Bearer $SEARCH_BRIDGE_TOKEN`)
+- `search-bridge`は内部で`web_tools.web_search_structured()`を呼び、Gemini
+  grounding経由で検索して`[{link, title, snippet}]`形式で返す
+- OpenWebUI設定(`web.search.*`、DBの`config`テーブルに直接反映済み):
+  `engine=external`, `external_web_search_url=http://search-bridge:8090/search`,
+  `external_web_search_api_key=$SEARCH_BRIDGE_TOKEN`
+
+この方式は**モデル自身のtool-calling判断に依存しない**(OpenWebUIがユーザー操作で
+検索を実行し、結果を文脈として注入するだけ)。そのため`ollama-gpu`のような
+tool-callingが弱いモデルでも安全にWeb検索が使える。トークンは`server/.env`の
+`SEARCH_BRIDGE_TOKEN`(git管理外)。
+
 **task-agent/karakeep/OpenWebUIの`OLLAMA_BASE_URL`は意図的に変更していない** —
 既存の常時稼働CPU Ollamaコンテナ(`ollama`)をそのまま安全網として残し、`ollama-gpu`は
 litellm経由でのみ使う「追加の高性能オプション」という位置づけにしている。dual bootで

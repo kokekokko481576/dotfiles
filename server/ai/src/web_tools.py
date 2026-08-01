@@ -66,38 +66,78 @@ def _html_to_text(html: str) -> str:
     return parser.get_text()
 
 
+async def _grounded_search(query: str, prompt: str):
+    """Gemini(Google Search grounding)を1回叩き、(応答文, groundingChunks)を返す。"""
+    response = await _llm.chat.completions.create(
+        model=_SEARCH_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        tools=[{"googleSearch": {}}],
+    )
+    answer = response.choices[0].message.content or ""
+    chunks = []
+    for meta in (response.model_extra or {}).get("vertex_ai_grounding_metadata", []):
+        chunks.extend(meta.get("groundingChunks", []))
+    return answer, chunks
+
+
 async def web_search(query: str, num_results: int = 5) -> str:
     """Gemini(Google Search grounding)で検索し、要約テキスト+ソースURLを返す。"""
     try:
-        response = await _llm.chat.completions.create(
-            model=_SEARCH_MODEL,
-            messages=[{
-                "role": "user",
-                "content": (
-                    "次のクエリについてGoogle検索し、分かったことを日本語で簡潔に"
-                    f"まとめてください。\nクエリ: {query}"
-                ),
-            }],
-            tools=[{"googleSearch": {}}],
+        answer, chunks = await _grounded_search(
+            query,
+            "次のクエリについてGoogle検索し、分かったことを日本語で簡潔に"
+            f"まとめてください。\nクエリ: {query}",
         )
     except Exception as e:
         log.error(f"web_search error: {e}")
         return f"（検索に失敗しました: {e}）"
 
-    answer = response.choices[0].message.content or "（検索結果を要約できませんでした）"
+    answer = answer or "（検索結果を要約できませんでした）"
 
     # groundingメタデータからソースを取り出す。URIはvertexaisearchのリダイレクトURLだが、
     # そのままfetch_urlに渡せば実ページへ辿れる。
     sources = []
-    for meta in (response.model_extra or {}).get("vertex_ai_grounding_metadata", []):
-        for chunk in meta.get("groundingChunks", []):
-            web = chunk.get("web", {})
-            if web.get("uri"):
-                sources.append(f"- {web.get('title', '(不明)')}: {web['uri']}")
+    for chunk in chunks:
+        web = chunk.get("web", {})
+        if web.get("uri"):
+            sources.append(f"- {web.get('title', '(不明)')}: {web['uri']}")
 
     if sources:
         answer += "\n\n参照元(fetch_urlで詳細を読める):\n" + "\n".join(sources[:num_results])
     return answer
+
+
+async def web_search_structured(query: str, num_results: int = 5) -> list:
+    """OpenWebUIの外部検索エンジン(external)向け。[{link, title, snippet}, ...]を返す。
+
+    snippetはgroundingChunksに含まれないため、要約文をそのまま全件のsnippetとして
+    埋める(OpenWebUI側がlinkを実際にfetchして本文を取得するので実害は無い)。
+    """
+    try:
+        answer, chunks = await _grounded_search(
+            query,
+            f"次のクエリについてGoogle検索してください。\nクエリ: {query}",
+        )
+    except Exception as e:
+        log.error(f"web_search_structured error: {e}")
+        return []
+
+    results = []
+    seen_uris = set()
+    for chunk in chunks:
+        web = chunk.get("web", {})
+        uri = web.get("uri")
+        if not uri or uri in seen_uris:
+            continue
+        seen_uris.add(uri)
+        results.append({
+            "link": uri,
+            "title": web.get("title") or query,
+            "snippet": answer[:300],
+        })
+        if len(results) >= num_results:
+            break
+    return results
 
 
 async def fetch_url(url: str, max_chars: int = 4000) -> str:

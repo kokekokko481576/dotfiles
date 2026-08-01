@@ -285,6 +285,25 @@ services:
       - wani
 
   # ================================================================
+  # search-bridge — OpenWebUIの「External Web Search」エンジン用ブリッジ。
+  # 内部でVertex AI Geminiの「Grounding with Google Search」(web_tools.py、
+  # butler-botと同じ仕組み)を叩き、OpenWebUIが期待する[{link,title,snippet}]形式で
+  # 返す。これによりollama-gpu含め全モデルがWeb Search(ユーザーのトグルで動く、
+  # モデルのtool-calling能力に依存しない方式)を使えるようになる。
+  # OpenWebUI側の設定(Admin > Settings > Web Search)は
+  # guide/22_GPU推論ノード設定.md参照。butler-botと違いAPIキー不要のためprofile化しない。
+  # ================================================================
+  search-bridge:
+    container_name: search_bridge
+    build: ./ai
+    command: ["python", "-u", "src/search_bridge.py"]
+    env_file: .env
+    environment:
+      - TZ=Asia/Tokyo
+    restart: unless-stopped
+    mem_limit: 128m
+
+  # ================================================================
   # Wani — ワニ博士タスク管理アプリ(自作、plan/13_wani-app.md)
   # PWA(スマホ)配信 + タスク/気分API。タスクの正はGitHub Projects V2で、
   # GITHUB_TOKEN未設定の間はモックデータで動く。
