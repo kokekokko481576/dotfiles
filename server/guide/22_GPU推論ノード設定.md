@@ -64,14 +64,17 @@ GPU_NODE_OLLAMA_URL=http://<ラップトップのtailscale名>:11434
 ```
 
 `server/litellm/config.yaml`の`ollama-thirdwave-qwen2.5:7b`モデルが、ラップトップ側でpullしたモデルと
-一致しているか確認(既定は`ollama/qwen2.5:7b`で揃えてある。別モデルにした場合は
-`model: ollama/<モデル名>`を書き換える)。
+一致しているか確認(既定は`ollama_chat/qwen2.5:7b`で揃えてある。別モデルにした場合は
+`model: ollama_chat/<モデル名>`を書き換える。**`ollama/`プレフィックスではなく`ollama_chat/`を
+使うこと** — `ollama/`はtool-calling処理やカスタムパラメータの転送が壊れることが実測で
+判明している。詳細は`plan/19_ollama-tool-router.md`の「2026-08-01夜」以降の追記参照)。
 
 反映:
 
 ```bash
 cd ~/dotfiles/server
-docker compose up -d litellm
+git pull
+docker compose restart litellm  # config.yamlはbind mountなので up -d では再読み込みされない
 ```
 
 ### 3. 疎通確認
@@ -95,7 +98,8 @@ model_list枠を追加するだけでOpenWebUIのドロップダウンに出て�
 
 | model_name(litellm) | Ollamaモデル | 用途 | 実測メモ |
 |---|---|---|---|
-| `ollama-thirdwave-qwen3:14b` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換 | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認したが、litellm経由でこの指定が転送されるかは未検証(`strip_tools_ollama_gpu.py`のコメント参照)。デプロイ後に実際の応答速度を確認すること |
+| `ollama-thirdwave-qwen3:14b` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換。ただし遅い | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認。「賢いが遅すぎる」との評価だったため、下の`qwen3:8b`を中間サイズとして追加した |
+| `ollama-thirdwave-qwen3:8b`(2026-08-01追加) | `qwen3:8b` | qwen3:14bとqwen2.5:7bの中間。**OpenWebUIでの日常使いの既定候補** | Q4で約6GB、CPU/GPU分散54%/46%(14bは74%/26%)とGPUに乗る比率が高い。`think:false`込みで簡単な質問13秒台、やや複雑な質問(倒立振子の制御理論など)でも20秒台。質問品質はqwen3:14bと同系統で維持されていると実測で確認 |
 | `ollama-thirdwave-qwen2.5-coder:14b` | `qwen2.5-coder:14b` | 個人開発の相談・このサーバー自体の設定(docker-compose/yaml等)に関する質問 | Q4で約9GB。1回の応答で約35秒(ロード込み約53秒)、docker-composeのhealthcheck構文などは実用的な精度で回答できた |
 
 `ollama-thirdwave-qwen2.5:7b`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に

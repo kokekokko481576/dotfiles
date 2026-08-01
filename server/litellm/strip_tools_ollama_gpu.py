@@ -1,8 +1,9 @@
 """
 GPU推論ノード(RTX3050Tiラップトップ)上の「回答専用」qwen系モデル
-(ollama-thirdwave-qwen2.5:7b, ollama-thirdwave-qwen3:14b, ollama-thirdwave-qwen2.5-coder:14b。
-model_nameの命名は"ollama-thirdwave-<モデル名>:<パラメータ数>b"で統一)向けのlitellm
-pre-call hook。tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象外
+(ollama-thirdwave-qwen2.5:7b, ollama-thirdwave-qwen3:14b, ollama-thirdwave-qwen3:8b,
+ollama-thirdwave-qwen2.5-coder:14b。model_nameの命名は
+"ollama-thirdwave-<モデル名>:<パラメータ数>b"で統一)向けのlitellm pre-call hook。
+tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象外
 (TARGET_MODELSに含めない。toolsが必要な役目なのでstripしてはいけない)。
 
 1. tools/functions付きリクエストを渡されると、実際には無関係なツールのJSON
@@ -15,13 +16,15 @@ pre-call hook。tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`�
 2. qwen系は多言語混在(英語で聞かれた単語を中国語で答える等)しがちなため、
    日本語で答えるよう指示するsystem messageを先頭に強制的に挿入する。
 
-3. qwen3(ollama-thirdwave-qwen3:14b)は既定でthinking(<think>ブロックでの長い思考過程)が
-   有効で、簡単な質問でも1〜2分以上かかることをollama直叩き(`/api/chat`に
-   `"think": false`)で実測・改善確認済み。ここでは呼び出し側が明示的に"think"を
-   指定していない場合のみthink:falseを補うようにしているが、litellmがこの
-   カスタムトップレベルキーをollamaへそのまま転送するかはこの変更時点で未検証。
-   デプロイ後、OpenWebUIでqwen3(ollama-thirdwave-qwen3:14b)に軽い質問をして1分以内に
-   返るか確認すること。効いていなければ、OpenWebUI側のReasoning/Thinkingトグルを
+3. qwen3系(ollama-thirdwave-qwen3:14b/-qwen3:8b)は既定でthinking(<think>ブロックでの
+   長い思考過程)が有効で、簡単な質問でも1〜2分以上かかることをollama直叩き
+   (`/api/chat`に`"think": false`)で実測・改善確認済み。ここでは呼び出し側が明示的に
+   "think"を指定していない場合のみthink:falseを補うようにしているが、litellmがこの
+   カスタムトップレベルキーをollamaへそのまま転送するかはこの変更時点で未検証
+   (2026-08-01: `model:`を`ollama_chat/`プレフィックスに変更したので、`ollama/`プレフィックス
+   使用時より転送される可能性は上がったはず)。デプロイ後、OpenWebUIでqwen3系に軽い質問を
+   して速やかに返るか確認すること(qwen3:8bならload込み15秒前後、qwen3:14bなら50秒前後が
+   ラップトップでの実測値)。効いていなければ、OpenWebUI側のReasoning/Thinkingトグルを
    手動でOFFにする運用に切り替える(モデル自体はthinking対応モデルとして
    認識されるはずなので、OpenWebUIが独自にトグルを出す可能性が高い)。
 
@@ -33,9 +36,10 @@ from litellm.integrations.custom_logger import CustomLogger
 TARGET_MODELS = {
     "ollama-thirdwave-qwen2.5:7b",
     "ollama-thirdwave-qwen3:14b",
+    "ollama-thirdwave-qwen3:8b",
     "ollama-thirdwave-qwen2.5-coder:14b",
 }
-THINKING_MODELS = {"ollama-thirdwave-qwen3:14b"}
+THINKING_MODELS = {"ollama-thirdwave-qwen3:14b", "ollama-thirdwave-qwen3:8b"}
 STRIP_KEYS = ("tools", "tool_choice", "functions", "function_call")
 JAPANESE_SYSTEM_MESSAGE = {
     "role": "system",

@@ -692,6 +692,22 @@ def _action_label(name: str, args: dict, approved: bool, result: dict) -> str:
     return f"{name}({a})→{ok}" if a else f"{name}→{ok}"
 
 
+# 二段構成のtool判断ステージ専用の軽量system prompt(plan/19の実地検証で判明した問題への対応)。
+# 本番のSYSTEM_INSTRUCTION+AGENT_MODE_INSTRUCTION(ペルソナ+長文の業務手順、2900文字超)を
+# そのままtool判断に使うと、8B級モデルは実測で「今日の予定を教えて」のような明確な要求でも
+# 半分以上ツールを呼ばず、ひどい場合は結果を創作してしまう(ollama_chat/経由・複数回試行で再現)。
+# 同じ質問を短いtool専用promptに絞ると発火率が大きく改善したため、tool判断ステージだけ
+# このprompt(TOOL_LLM_MODELへのリクエスト時のみ)を使う。最終回答(LLM_MODEL)は引き続き
+# ペルソナ入りの本来のmessagesを使うので、キャラクター性は失われない。
+TOOL_STAGE_SYSTEM_PROMPT = (
+    "あなたは執事Discord botのtool-calling判断担当です。ユーザーのメッセージに対し、"
+    "ツールが必要な場合だけ適切なツールを呼び、不要な場合はツールを呼ばずに短く応答して"
+    "ください。ツールで取得すべき情報を、ツールを呼ばずに自分で創作して答えてはいけません。"
+    "調査・診断・設定確認を頼まれたら遠慮せずrun_shell/read_file/list_dir等を積極的に使い、"
+    "タスクや進捗の話題ではlist_tasksを、タスク追加の依頼ではcreate_taskを、必ず呼んでください。"
+)
+
+
 async def run_agent_turn(channel, requester, messages: list) -> tuple[str, list]:
     """ツール呼び出し込みでLLMと対話する。
 
@@ -701,18 +717,23 @@ async def run_agent_turn(channel, requester, messages: list) -> tuple[str, list]
     """
     actions: list[str] = []
     tool_model = TOOL_LLM_MODEL or LLM_MODEL
+    use_lean_prompt = bool(TOOL_LLM_MODEL) and TOOL_LLM_MODEL != LLM_MODEL
     for _ in range(MAX_TOOL_ITERATIONS):
+        if use_lean_prompt:
+            tool_messages = [{"role": "system", "content": TOOL_STAGE_SYSTEM_PROMPT}] + messages[1:]
+        else:
+            tool_messages = messages
         response = await llm_client.chat.completions.create(
             model=tool_model,
-            messages=messages,
+            messages=tool_messages,
             tools=agent_tools.TOOLS,
         )
         choice = response.choices[0].message
         tool_calls = choice.tool_calls or []
         if not tool_calls:
-            if TOOL_LLM_MODEL and TOOL_LLM_MODEL != LLM_MODEL:
+            if use_lean_prompt:
                 # 二段構成: tool判断担当の文面は使わず、最終回答はLLM_MODEL(qwen等)に
-                # 同じ会話履歴(tools無し)を渡して自然な日本語で生成させ直す。
+                # 元のペルソナ入りmessages(tools無し)を渡して自然な日本語で生成させ直す。
                 final = await llm_client.chat.completions.create(
                     model=LLM_MODEL,
                     messages=messages,

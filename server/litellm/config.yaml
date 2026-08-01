@@ -31,7 +31,7 @@ model_list:
   # (2026-08-01、OpenWebUIのドロップダウンで見分けやすくするため)。
   - model_name: "ollama-thirdwave-qwen2.5:7b"
     litellm_params:
-      model: ollama/qwen2.5:7b
+      model: ollama_chat/qwen2.5:7b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
   # 同じGPU推論ノード上の別モデル枠。tool-calling専用ファインチューン(plan/19参照)。
   # 他のqwen系モデルとは別名にすることで、strip_tools_ollama_gpu.pyのtools剥ぎ取り
@@ -45,13 +45,21 @@ model_list:
   # CPUオフロードになり、qwen2.5:7bよりさらに応答が遅い(思考モードON時は数分)。
   - model_name: "ollama-thirdwave-qwen3:14b"
     litellm_params:
-      model: ollama/qwen3:14b
+      model: ollama_chat/qwen3:14b
+      api_base: os.environ/GPU_NODE_OLLAMA_URL
+  # qwen3:14bが「賢いが遅すぎる」との評価だったため追加した中間サイズ(2026-08-01)。
+  # 同じqwen3系で回答の質は維持しつつ、Q4で約6GB・CPU/GPU分散54%/46%(14bは74%/26%)と
+  # GPUに乗る比率が高く、think:false込みで簡単な質問13秒台・やや複雑な質問でも20秒台と
+  # 大幅に高速(14bはthink:false込みでも約50秒)。OpenWebUIでの日常使いはこちらを既定候補に。
+  - model_name: "ollama-thirdwave-qwen3:8b"
+    litellm_params:
+      model: ollama_chat/qwen3:8b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
   # 個人開発・このサーバー自体の設定(docker-compose/yaml等)相談向けのコード特化モデル。
   # 同じくQ4で約9GB、応答は数十秒〜。
   - model_name: "ollama-thirdwave-qwen2.5-coder:14b"
     litellm_params:
-      model: ollama/qwen2.5-coder:14b
+      model: ollama_chat/qwen2.5-coder:14b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
 
 litellm_settings:
@@ -75,4 +83,5 @@ litellm_settings:
     - "ollama-thirdwave-qwen2.5:7b": ["gemini-2.5-flash-vertex"]
     - "ollama-thirdwave-llama3-groq-tool-use:8b": ["gemini-2.5-flash-vertex"]
     - "ollama-thirdwave-qwen3:14b": ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-qwen3:8b": ["gemini-2.5-flash-vertex"]
     - "ollama-thirdwave-qwen2.5-coder:14b": ["gemini-2.5-flash-vertex"]
