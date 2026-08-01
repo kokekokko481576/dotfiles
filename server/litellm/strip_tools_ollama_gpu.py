@@ -1,22 +1,36 @@
 """
-ollama-gpu(qwen2.5:7b, RTX3050Tiラップトップ)向けのlitellm pre-call hook。
+GPU推論ノード(RTX3050Tiラップトップ)上の「回答専用」qwen系モデル
+(ollama-gpu=qwen2.5:7b, ollama-gpu-qwen3=qwen3:14b, ollama-gpu-coder=qwen2.5-coder:14b)
+向けのlitellm pre-call hook。tool-calling専用の`ollama-gpu-tools`はこの対象外(TARGET_MODELS
+に含めない。toolsが必要な役目なのでstripしてはいけない)。
 
 1. tools/functions付きリクエストを渡されると、実際には無関係なツールのJSON
-   スキーマをそのまま出力してしまう(量子化7B級モデルのtool-calling処理が弱い
-   ための既知の不具合)。OpenWebUI側がどんな経路であれ"tools"/"tool_choice"/
-   "functions"を付けてこのモデルにリクエストしてきた場合、litellmの手前で
-   その場でstripする。モデルにツールを使うか判断させる必要はなく、単純な
-   if分岐で十分。
+   スキーマをそのまま出力してしまう(量子化モデルのtool-calling処理が弱い
+   ための既知の不具合、qwen2.5:7bで実際に発生した)。OpenWebUI側がどんな経路であれ
+   "tools"/"tool_choice"/"functions"を付けてこれらのモデルにリクエストしてきた場合、
+   litellmの手前でその場でstripする。モデルにツールを使うか判断させる必要はなく、
+   単純なif分岐で十分。
 
-2. qwen2.5:7bは多言語混在(英語で聞かれた単語を中国語で答える等)しがちなため、
+2. qwen系は多言語混在(英語で聞かれた単語を中国語で答える等)しがちなため、
    日本語で答えるよう指示するsystem messageを先頭に強制的に挿入する。
+
+3. qwen3(ollama-gpu-qwen3)は既定でthinking(<think>ブロックでの長い思考過程)が
+   有効で、簡単な質問でも1〜2分以上かかることをollama直叩き(`/api/chat`に
+   `"think": false`)で実測・改善確認済み。ここでは呼び出し側が明示的に"think"を
+   指定していない場合のみthink:falseを補うようにしているが、litellmがこの
+   カスタムトップレベルキーをollamaへそのまま転送するかはこの変更時点で未検証。
+   デプロイ後、OpenWebUIでqwen3(ollama-gpu-qwen3)に軽い質問をして1分以内に
+   返るか確認すること。効いていなければ、OpenWebUI側のReasoning/Thinkingトグルを
+   手動でOFFにする運用に切り替える(モデル自体はthinking対応モデルとして
+   認識されるはずなので、OpenWebUIが独自にトグルを出す可能性が高い)。
 
 詳細: guide/22_GPU推論ノード設定.md
 """
 
 from litellm.integrations.custom_logger import CustomLogger
 
-TARGET_MODEL = "ollama-gpu"
+TARGET_MODELS = {"ollama-gpu", "ollama-gpu-qwen3", "ollama-gpu-coder"}
+THINKING_MODELS = {"ollama-gpu-qwen3"}
 STRIP_KEYS = ("tools", "tool_choice", "functions", "function_call")
 JAPANESE_SYSTEM_MESSAGE = {
     "role": "system",
@@ -32,12 +46,15 @@ JAPANESE_SYSTEM_MESSAGE = {
 
 class StripToolsForOllamaGpu(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
-        if data.get("model") == TARGET_MODEL:
+        model = data.get("model")
+        if model in TARGET_MODELS:
             for key in STRIP_KEYS:
                 data.pop(key, None)
             messages = data.get("messages")
             if isinstance(messages, list):
                 messages.insert(0, JAPANESE_SYSTEM_MESSAGE)
+            if model in THINKING_MODELS and "think" not in data:
+                data["think"] = False
         return data
 
 

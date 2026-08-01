@@ -86,6 +86,22 @@ curl http://<ラップトップのtailscale名>:11434/api/tags
 OpenWebUIは既にlitellmをconnection登録済みのため、`ollama-gpu`は追加設定なしで
 モデル選択ドロップダウンに自動的に出てくる。
 
+## OpenWebUI向けの追加モデル(2026-08-01追加)
+
+qwen2.5:7bより上位のモデルもいくつか追加した。用途に応じて使い分ける想定。
+いずれもラップトップ側で`ollama pull <モデル名>`し、`litellm/config.yaml`に
+model_list枠を追加するだけでOpenWebUIのドロップダウンに出てくる(`ollama-gpu`と
+同じ仕組み)。
+
+| model_name(litellm) | Ollamaモデル | 用途 | 実測メモ |
+|---|---|---|---|
+| `ollama-gpu-qwen3` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換 | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認したが、litellm経由でこの指定が転送されるかは未検証(`strip_tools_ollama_gpu.py`のコメント参照)。デプロイ後に実際の応答速度を確認すること |
+| `ollama-gpu-coder` | `qwen2.5-coder:14b` | 個人開発の相談・このサーバー自体の設定(docker-compose/yaml等)に関する質問 | Q4で約9GB。1回の応答で約35秒(ロード込み約53秒)、docker-composeのhealthcheck構文などは実用的な精度で回答できた |
+
+`ollama-gpu`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に
+stripし、日本語強制のsystem messageを挿入する(`strip_tools_ollama_gpu.py`の
+`TARGET_MODELS`に追加済み)。fallbackも同じパターンで`gemini-2.5-flash-vertex`。
+
 ## フォールバックの仕組み
 
 `ollama-gpu`はdeepseek-chatと全く同じパターンで組んである:
