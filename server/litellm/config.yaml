@@ -27,37 +27,39 @@ model_list:
   # deepseekと同じパターンでGeminiへ自動的に逃げる(呼び出し側は壊れない)。
   # モデル名はsetup_gpu_node.shの既定(qwen2.5:7b)と合わせること。変える場合は
   # 両方書き換える。
-  - model_name: ollama-gpu
+  # model_nameの命名は "ollama-thirdwave-<モデル名>:<パラメータ数>b" で統一
+  # (2026-08-01、OpenWebUIのドロップダウンで見分けやすくするため)。
+  - model_name: "ollama-thirdwave-qwen2.5:7b"
     litellm_params:
       model: ollama/qwen2.5:7b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
   # 同じGPU推論ノード上の別モデル枠。tool-calling専用ファインチューン(plan/19参照)。
-  # ollama-gpuとは別名にすることで、strip_tools_ollama_gpu.pyのtools剥ぎ取りhook
-  # (TARGET_MODEL="ollama-gpu"のみに反応)の対象外になり、toolsがそのまま届く。
-  - model_name: ollama-gpu-tools
+  # 他のqwen系モデルとは別名にすることで、strip_tools_ollama_gpu.pyのtools剥ぎ取り
+  # hook(TARGET_MODELS)の対象外になり、toolsがそのまま届く。
+  - model_name: "ollama-thirdwave-llama3-groq-tool-use:8b"
     litellm_params:
       model: ollama/llama3-groq-tool-use:8b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
   # OpenWebUI向けの「もう少し賢いモデル」枠(2026-08-01追加)。qwen2.5:7bより上位の
   # 汎用モデル。工学・制御系の質問や雑談向け。Q4で約9GB、4GB VRAMなので大部分が
   # CPUオフロードになり、qwen2.5:7bよりさらに応答が遅い(思考モードON時は数分)。
-  - model_name: ollama-gpu-qwen3
+  - model_name: "ollama-thirdwave-qwen3:14b"
     litellm_params:
       model: ollama/qwen3:14b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
   # 個人開発・このサーバー自体の設定(docker-compose/yaml等)相談向けのコード特化モデル。
   # 同じくQ4で約9GB、応答は数十秒〜。
-  - model_name: ollama-gpu-coder
+  - model_name: "ollama-thirdwave-qwen2.5-coder:14b"
     litellm_params:
       model: ollama/qwen2.5-coder:14b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
 
 litellm_settings:
   drop_params: true
-  # 回答専用のqwen系モデル(ollama-gpu/ollama-gpu-qwen3/ollama-gpu-coder)は
+  # 回答専用のqwen系モデル(ollama-thirdwave-qwen2.5:7b/-qwen3:14b/-qwen2.5-coder:14b)は
   # tools/functions付きリクエストを渡すと無関係なツールのJSONスキーマをそのまま
   # 出力してしまう不具合があるため、これらのモデル宛のリクエストからtools系
-  # パラメータを機械的に取り除く(ollama-gpu-toolsは対象外)。詳細はstrip_tools_ollama_gpu.py参照。
+  # パラメータを機械的に取り除く(llama3-groq-tool-use:8bは対象外)。詳細はstrip_tools_ollama_gpu.py参照。
   callbacks: ["strip_tools_ollama_gpu.strip_tools_instance"]
   # 429などで延々リトライして呼び出し側がタイムアウトするのを防ぐ。
   # 1回だけリトライして、ダメなら下のfallbacksへ即移る。
@@ -70,7 +72,7 @@ litellm_settings:
     - gemini-2.5-flash-vertex: ["gemini-2.5-pro-vertex"]
     - deepseek-chat: ["gemini-2.5-flash-vertex"]
     - deepseek-reasoner: ["gemini-2.5-pro-vertex"]
-    - ollama-gpu: ["gemini-2.5-flash-vertex"]
-    - ollama-gpu-tools: ["gemini-2.5-flash-vertex"]
-    - ollama-gpu-qwen3: ["gemini-2.5-flash-vertex"]
-    - ollama-gpu-coder: ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-qwen2.5:7b": ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-llama3-groq-tool-use:8b": ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-qwen3:14b": ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-qwen2.5-coder:14b": ["gemini-2.5-flash-vertex"]

@@ -109,7 +109,7 @@ echo
 echo "次のステップ(母艦=kokko-server-pavilion側):"
 echo "  1. server/.env に以下を追記:"
 echo "       GPU_NODE_OLLAMA_URL=http://${TS_HOSTNAME:-<このマシンのtailscale名>}:11434"
-echo "  2. server/litellm/config.yaml の ollama-gpu モデル名が、pullしたモデル ($OLLAMA_MODEL) と一致しているか確認"
+echo "  2. server/litellm/config.yaml の ollama-thirdwave-* モデル名が、pullしたモデル ($OLLAMA_MODEL) と一致しているか確認"
 echo "     (異なる場合はconfig.yamlの model: ollama/... を書き換える)"
 echo "  3. 母艦側で: docker compose up -d litellm"
 echo "  4. 疎通確認: curl http://${TS_HOSTNAME:-<tailscale名>}:11434/api/tags"

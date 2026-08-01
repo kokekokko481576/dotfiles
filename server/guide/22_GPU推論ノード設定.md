@@ -63,7 +63,7 @@ bash scripts/setup_gpu_node.sh llama3.1:8b
 GPU_NODE_OLLAMA_URL=http://<ラップトップのtailscale名>:11434
 ```
 
-`server/litellm/config.yaml`の`ollama-gpu`モデルが、ラップトップ側でpullしたモデルと
+`server/litellm/config.yaml`の`ollama-thirdwave-qwen2.5:7b`モデルが、ラップトップ側でpullしたモデルと
 一致しているか確認(既定は`ollama/qwen2.5:7b`で揃えてある。別モデルにした場合は
 `model: ollama/<モデル名>`を書き換える)。
 
@@ -80,49 +80,49 @@ docker compose up -d litellm
 # 母艦から直接
 curl http://<ラップトップのtailscale名>:11434/api/tags
 
-# litellm経由(OpenWebUIのモデル一覧に "ollama-gpu" が出ていれば登録済み)
+# litellm経由(OpenWebUIのモデル一覧に "ollama-thirdwave-qwen2.5:7b" が出ていれば登録済み)
 ```
 
-OpenWebUIは既にlitellmをconnection登録済みのため、`ollama-gpu`は追加設定なしで
+OpenWebUIは既にlitellmをconnection登録済みのため、`ollama-thirdwave-qwen2.5:7b`は追加設定なしで
 モデル選択ドロップダウンに自動的に出てくる。
 
 ## OpenWebUI向けの追加モデル(2026-08-01追加)
 
 qwen2.5:7bより上位のモデルもいくつか追加した。用途に応じて使い分ける想定。
 いずれもラップトップ側で`ollama pull <モデル名>`し、`litellm/config.yaml`に
-model_list枠を追加するだけでOpenWebUIのドロップダウンに出てくる(`ollama-gpu`と
+model_list枠を追加するだけでOpenWebUIのドロップダウンに出てくる(`ollama-thirdwave-qwen2.5:7b`と
 同じ仕組み)。
 
 | model_name(litellm) | Ollamaモデル | 用途 | 実測メモ |
 |---|---|---|---|
-| `ollama-gpu-qwen3` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換 | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認したが、litellm経由でこの指定が転送されるかは未検証(`strip_tools_ollama_gpu.py`のコメント参照)。デプロイ後に実際の応答速度を確認すること |
-| `ollama-gpu-coder` | `qwen2.5-coder:14b` | 個人開発の相談・このサーバー自体の設定(docker-compose/yaml等)に関する質問 | Q4で約9GB。1回の応答で約35秒(ロード込み約53秒)、docker-composeのhealthcheck構文などは実用的な精度で回答できた |
+| `ollama-thirdwave-qwen3:14b` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換 | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認したが、litellm経由でこの指定が転送されるかは未検証(`strip_tools_ollama_gpu.py`のコメント参照)。デプロイ後に実際の応答速度を確認すること |
+| `ollama-thirdwave-qwen2.5-coder:14b` | `qwen2.5-coder:14b` | 個人開発の相談・このサーバー自体の設定(docker-compose/yaml等)に関する質問 | Q4で約9GB。1回の応答で約35秒(ロード込み約53秒)、docker-composeのhealthcheck構文などは実用的な精度で回答できた |
 
-`ollama-gpu`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に
+`ollama-thirdwave-qwen2.5:7b`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に
 stripし、日本語強制のsystem messageを挿入する(`strip_tools_ollama_gpu.py`の
 `TARGET_MODELS`に追加済み)。fallbackも同じパターンで`gemini-2.5-flash-vertex`。
 
 ## フォールバックの仕組み
 
-`ollama-gpu`はdeepseek-chatと全く同じパターンで組んである:
+`ollama-thirdwave-qwen2.5:7b`はdeepseek-chatと全く同じパターンで組んである:
 ラップトップがWindows起動中/シャットダウン中で`GPU_NODE_OLLAMA_URL`に到達できない場合、
 litellmの`request_timeout: 30`・`num_retries: 1`設定によって短時間で失敗を検知し、
 自動で`gemini-2.5-flash-vertex`にフォールバックする(呼び出し側は気にしなくてよい)。
 
 執事bot(`server/.env`の`BUTLER_LLM_MODEL`)や手動実行(`ask.py`相当)で明示的に
-`ollama-gpu`を指定した場合にこのフォールバックが効く。
+`ollama-thirdwave-qwen2.5:7b`を指定した場合にこのフォールバックが効く。
 
 ## tools付きリクエストの扱い(既知の制約)
 
 qwen2.5:7b(量子化7B級)はOpenAI形式の`tools`/`functions`パラメータを渡されると、
 実際には無関係なツールのJSONスキーマをそのまま出力してしまう不具合がある
 (OpenWebUI・litellm自体のバグではなく、モデルの tool-calling 処理が弱いため)。
-これを回避するため、`litellm/strip_tools_ollama_gpu.py`のcallbackで`ollama-gpu`宛の
+これを回避するため、`litellm/strip_tools_ollama_gpu.py`のcallbackで`ollama-thirdwave-qwen2.5:7b`宛の
 リクエストから`tools`/`tool_choice`/`functions`/`function_call`を機械的に除去している
 (`config.yaml`の`litellm_settings.callbacks`で登録)。tool呼び出しが必要な用途では
-`ollama-gpu`ではなくdeepseek-chat/geminiを使うこと。
+`ollama-thirdwave-qwen2.5:7b`ではなくdeepseek-chat/geminiを使うこと。
 
-同じcallbackで、`ollama-gpu`宛リクエストの先頭に「必ず日本語で答える」旨のsystem
+同じcallbackで、`ollama-thirdwave-qwen2.5:7b`宛リクエストの先頭に「必ず日本語で答える」旨のsystem
 messageも強制挿入している(qwenは中国語混在癖があるため、日本語指示だけでは
 弱く、中国語での応答を明示的に禁止する強めの文言にしてある)。
 
@@ -147,12 +147,12 @@ Gemini(Vertex AI)は`tools=[{"googleSearch": {}}]`(Grounding with Google Search)
   `external_web_search_api_key=$SEARCH_BRIDGE_TOKEN`
 
 この方式は**モデル自身のtool-calling判断に依存しない**(OpenWebUIがユーザー操作で
-検索を実行し、結果を文脈として注入するだけ)。そのため`ollama-gpu`のような
+検索を実行し、結果を文脈として注入するだけ)。そのため`ollama-thirdwave-qwen2.5:7b`のような
 tool-callingが弱いモデルでも安全にWeb検索が使える。トークンは`server/.env`の
 `SEARCH_BRIDGE_TOKEN`(git管理外)。
 
 **task-agent/karakeep/OpenWebUIの`OLLAMA_BASE_URL`は意図的に変更していない** —
-既存の常時稼働CPU Ollamaコンテナ(`ollama`)をそのまま安全網として残し、`ollama-gpu`は
+既存の常時稼働CPU Ollamaコンテナ(`ollama`)をそのまま安全網として残し、`ollama-thirdwave-qwen2.5:7b`は
 litellm経由でのみ使う「追加の高性能オプション」という位置づけにしている。dual bootで
 ラップトップがLinuxを起動していない時間帯があるため、夜間バッチ(task-agentのタイマー等)
 が直接GPUノードに依存すると起動していない時に失敗してしまうのを避けるため。

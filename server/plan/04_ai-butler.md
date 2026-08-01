@@ -62,7 +62,7 @@ PC での長い対話や、モデル切替が必要な場面で使用。
         ▼
 [LLM バックエンド]
   Phase 1: Vertex AI Gemini（LiteLLM経由、GEMINI_API_KEYクレジット枯渇のためこちらに移行）
-  Phase 2: Ollama on GPU推論ノード（Tailscale経由、litellmの ollama-gpu モデル。
+  Phase 2: Ollama on GPU推論ノード（Tailscale経由、litellmの ollama-thirdwave-qwen2.5:7b モデル。
            実装済み: 2026-07-27。RTX3050Ti dual bootラップトップ、詳細は
            `guide/22_GPU推論ノード設定.md`）
   フォールバック: GPU推論ノード停止中はlitellmのfallbacks設定でVertex AI Geminiに
@@ -73,7 +73,7 @@ PC での長い対話や、モデル切替が必要な場面で使用。
 ```
 
 既存のtask-agent/karakeep等が使う常時稼働CPU Ollama(`ollama`コンテナ)はそのまま
-安全網として残しており、`ollama-gpu`はlitellm経由でのみ使う追加の高性能オプションという
+安全網として残しており、`ollama-thirdwave-qwen2.5:7b`はlitellm経由でのみ使う追加の高性能オプションという
 位置づけ(dual bootでGPU推進ノードが起動していない時間帯があるため、自動化ジョブの
 可用性を落とさないための判断)。
 

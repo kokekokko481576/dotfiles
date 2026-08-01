@@ -204,7 +204,7 @@ services:
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
       # DeepSeek(config.yamlのdeepseek-*モデル用)。未設定なら空で、呼ばれてもfallbackでGeminiへ
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
-      # GPU推論ノード(RTX3050Ti dual bootラップトップ、config.yamlのollama-gpu用)。
+      # GPU推論ノード(RTX3050Ti dual bootラップトップ、config.yamlのollama-thirdwave-*用)。
       # 未設定/未起動時は空文字列でapi_base解決に失敗するだけなので、fallbackでGeminiへ
       # (guide/22_GPU推論ノード設定.md参照)
       - GPU_NODE_OLLAMA_URL=${GPU_NODE_OLLAMA_URL:-}
@@ -291,7 +291,7 @@ services:
   # search-bridge — OpenWebUIの「External Web Search」エンジン用ブリッジ。
   # 内部でVertex AI Geminiの「Grounding with Google Search」(web_tools.py、
   # butler-botと同じ仕組み)を叩き、OpenWebUIが期待する[{link,title,snippet}]形式で
-  # 返す。これによりollama-gpu含め全モデルがWeb Search(ユーザーのトグルで動く、
+  # 返す。これによりollama-thirdwave-*含め全モデルがWeb Search(ユーザーのトグルで動く、
   # モデルのtool-calling能力に依存しない方式)を使えるようになる。
   # OpenWebUI側の設定(Admin > Settings > Web Search)は
   # guide/22_GPU推論ノード設定.md参照。butler-botと違いAPIキー不要のためprofile化しない。

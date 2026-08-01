@@ -3,10 +3,10 @@
 ## 背景・動機
 
 API課金(Gemini/DeepSeek)を減らしたい。GPU推論ノード(RTX3050Ti、
-`guide/22_GPU推論ノード設定.md`)は導入済みで`ollama-gpu`(qwen2.5:7b)が
+`guide/22_GPU推論ノード設定.md`)は導入済みで`ollama-thirdwave-qwen2.5:7b`(qwen2.5:7b)が
 litellm経由で使えるようになったが、qwen2.5:7bはtool-calling(関数呼び出し)の
 判断が弱く、無関係な質問に架空のツールを呼ぼうとする不具合が実際に発生した
-(`server/litellm/strip_tools_ollama_gpu.py`で`ollama-gpu`宛のtools系パラメータを
+(`server/litellm/strip_tools_ollama_gpu.py`で`ollama-thirdwave-qwen2.5:7b`宛のtools系パラメータを
 機械的に剥ぎ取ることで応急処置済み)。
 
 執事Discord bot(`ai/src/bot.py`)は`run_shell`/`create_task`/`create_calendar_event`/
@@ -51,7 +51,7 @@ tool-callingを剥ぎ取ったqwenでは執事botの代替にならない。
 - ループの各ターンで、モデルにtools付きでリクエストする部分は`llama3-groq-tool-use:8b`
   を使う(tool呼び出しの要否判断・実行はこちらが担当)
 - モデルがtool_callsを返さなくなった(=会話を締めくくる最終応答を生成する)
-  最後のターンだけ、`qwen2.5:7b`(tools無し、日本語強制のollama-gpu)に
+  最後のターンだけ、`qwen2.5:7b`(tools無し、日本語強制のollama-thirdwave-qwen2.5:7b)に
   同じ会話履歴を渡して自然な日本語の最終回答を生成させ、それを執事botの
   返答として採用する
 
@@ -101,8 +101,8 @@ OpenWebUIからも使えるようになる利点はあるが、`run_shell`等の
 1. ✅ (本人・ラップトップ側) `ollama pull llama3-groq-tool-use:8b`を実行し、`ollama ps`で
    実際のCPU/GPU分散・ロード時間を確認した(2026-08-01。50%/50% CPU/GPU、qwen2.5:7bと
    同程度)
-2. ✅ litellmに`ollama-gpu-tools`モデル枠を追加した(`litellm/config.yaml`、qwenの
-   `ollama-gpu`とは別枠。こちらはtoolsをstripしない。fallbackはgemini-2.5-flash-vertex)
+2. ✅ litellmに`ollama-thirdwave-llama3-groq-tool-use:8b`モデル枠を追加した(`litellm/config.yaml`、qwenの
+   `ollama-thirdwave-qwen2.5:7b`とは別枠。こちらはtoolsをstripしない。fallbackはgemini-2.5-flash-vertex)
 3. ✅ 執事bot本番のtoolsスキーマ相当のテストケースで、tool要否判断の精度を検証した
    (上記「1段目モデルのtool判断精度の実地検証」参照。本番相当system promptで12/12)
 4. ✅ `bot.py`に案Aのモデル切り替えロジックを実装した(`run_agent_turn`。新環境変数
@@ -111,7 +111,7 @@ OpenWebUIからも使えるようになる利点はあるが、`run_shell`等の
 5. **未着手(本番デプロイ・運用判断)**: ここから先はサーバー(kokko-server-pavilion)側の
    作業になる。
    - このリポジトリの変更をcommit・push → サーバー側で`git pull`
-   - サーバーの`server/.env`に`BUTLER_TOOL_LLM_MODEL=ollama-gpu-tools`を設定
+   - サーバーの`server/.env`に`BUTLER_TOOL_LLM_MODEL=ollama-thirdwave-llama3-groq-tool-use:8b`を設定
    - `docker compose up -d litellm butler-bot`で反映
    - 実際にDiscordで数日運用し、体感速度・精度・API費用削減効果を確認してから
      この設定を既定にするか判断(既定はまだ無効のままなので、上記を設定しない限り
