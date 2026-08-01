@@ -161,12 +161,14 @@ services:
     volumes:
       - openwebui-data:/app/backend/data
     environment:
-      # Gemini API（OpenAI互換エンドポイント使用）
-      - OPENAI_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-      - OPENAI_API_KEY=${GEMINI_API_KEY}
       # ローカルLLM（同一サーバー上のOllama、CPU推論）
       - OLLAMA_BASE_URL=http://ollama:11434
-      # Vertex AI経由Gemini（LiteLLM中継、DB内のconnectionsに登録するために必要）
+      # litellm中継(Vertex Gemini/DeepSeek/ollama-gpu*)経由でのみ接続する。
+      # 2026-08-01: Gemini直結接続(generativelanguage.googleapis.com、GEMINI_API_KEY)は
+      # AI Studioクレジット枯渇でVertex移行済みかつAPI課金節約のため廃止し、
+      # litellm接続1本化。litellm側のgemini-2.5-*-vertexモデル自体はsearch-bridgeの
+      # 検索・各モデルのfallback先として引き続き使うため、OpenWebUIのモデル一覧では
+      # DB(model.is_active=0)で非表示にしているだけで、litellm configからは消していない。
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
       - WEBUI_SECRET_KEY=${OPENWEBUI_SECRET:-changeme_please}
     depends_on:

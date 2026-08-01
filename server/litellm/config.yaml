@@ -38,7 +38,7 @@ model_list:
   # hook(TARGET_MODELS)の対象外になり、toolsがそのまま届く。
   - model_name: "ollama-thirdwave-llama3-groq-tool-use:8b"
     litellm_params:
-      model: ollama/llama3-groq-tool-use:8b
+      model: ollama_chat/llama3-groq-tool-use:8b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
   # OpenWebUI向けの「もう少し賢いモデル」枠(2026-08-01追加)。qwen2.5:7bより上位の
   # 汎用モデル。工学・制御系の質問や雑談向け。Q4で約9GB、4GB VRAMなので大部分が

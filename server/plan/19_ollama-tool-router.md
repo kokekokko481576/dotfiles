@@ -123,3 +123,75 @@ OpenWebUIからも使えるようになる利点はあるが、`run_shell`等の
 - `server/litellm/strip_tools_ollama_gpu.py` — qwen向けのtools除去+日本語強制hook
 - `ai/src/agent_tools.py` / `ai/src/bot.py` — 執事botの既存tool-callingループ
 - `plan/11_agent-control.md` — ホスト実行エージェント(Unixソケット)の権限設計
+
+## 2026-08-01夜 追記: 本番投入後に発覚した重大バグと原因・修正(サーバー側で実施)
+
+本番投入(`BUTLER_TOOL_LLM_MODEL`有効化)後、サーバー側セッションで動作検証したところ、
+「今日どうも」という雑談に対して`run_shell`で`sudo apt-get update`を実行しようとする、
+という危険な誤爆を実機(litellm経由・執事bot実物の15ツール定義)で確認した。
+`classify_shell()`が非許可コマンドとして「要承認」判定するため自動実行はされないが、
+雑談のたびに承認リアクションを求められかねない状態だった。
+
+**原因判明: litellmの`model:`プレフィックスが間違っていた。**
+`litellm/config.yaml`で`ollama-thirdwave-llama3-groq-tool-use:8b`の実体を
+`model: ollama/llama3-groq-tool-use:8b`(`ollama/`プレフィックス)にしていたが、
+litellmには`ollama/`(素朴な補完API相当)と`ollama_chat/`(Ollamaのネイティブ
+`/api/chat`、tool-calling完全対応)という2つの別プロバイダがあり、**`ollama/`の方は
+tools引き渡し・tool_calls解析が正しく機能せず**、以下のいずれかの壊れ方をしていた:
+
+- tools定義が1個だけの簡易テスト → 無関係な質問でもほぼ毎回何かしらツールを誤爆
+- 執事bot実物のsystem prompt(`SYSTEM_INSTRUCTION`+`AGENT_MODE_INSTRUCTION`)を使うと、
+  ツール呼び出しの意図はあるのに構造化された`tool_calls`ではなく**生JSONをcontentテキストとして
+  出力**してしまう(qwenの既知バグと同系統の症状)
+
+同じプロンプト・同じtoolsをOllamaの`/api/chat`に**litellmを介さず直接**投げたところ、
+雑談には何もツールを呼ばず、明確な要求(ファイル一覧等)には正しく`tool_calls`を
+返した。これで原因がlitellmの`ollama/`プロバイダ側にあると確定。
+
+**修正**: `litellm/config.yaml`の`ollama-thirdwave-llama3-groq-tool-use:8b`を
+`model: ollama_chat/llama3-groq-tool-use:8b`に変更(サーバー側で適用・再起動・
+再検証済み)。これで「無関係な雑談でrun_shellを誤爆する」という最も危険な症状は
+再現しなくなった。
+
+**まだ残る問題(未解決)**: 修正後も、本番system prompt下で「今日の予定を教えて」を
+4回試したところ**1回しか`get_today_schedule`を呼ばなかった**(残り3回は「予定を
+教えてほしいんですね、具体的に何が知りたいですか?」的な素通しの文章で終わった)。
+危険な誤爆(過剰発火)は無くなったが、今度は**必要な時に呼ばれない(過小発火)**方向の
+不安定さが残っている。
+
+**ラップトップ側の以前の検証(このplanの「1段目モデルのtool判断精度の実地検証」節)
+では本番相当promptで12/12成功したと報告されていたが、上記の再検証とは食い違う。**
+考えられる要因: (1) サンプリングの揺らぎ(temperature未固定、試行回数が少ない)、
+(2) ラップトップ側の検証方法がlitellm経由か直接Ollama呼び出しかの違い、
+(3) その他プロンプト/tools定義の細部の違い。どちらが正しいかは追試が必要。
+
+### 追試結果: temperature=0は逆効果だった(サーバー側で検証済み・2026-08-01)
+
+「サンプリングの揺らぎが原因では」という仮説を検証するため、`temperature: 0`を
+明示指定して「今日の予定を教えて」を6回試行したところ、**6/6全て`get_today_schedule`を
+呼ばずに素通しの文章で終わった**(デフォルトtemperatureでの4回試行では1/4成功していた
+のとは対照的)。つまりこのプロンプト+質問の組み合わせでは、「ツールを呼ばない」が
+greedy(最も確率の高い)選択肢になっており、temperatureを下げるとむしろ確実に
+ツールを呼ばなくなる。サンプリングの揺らぎのおかげでたまに正しい方に転ぶ、という
+状態で、temperature調整では改善しないことが分かった。
+
+### 次にやること(ラップトップ側で追加検証)
+
+1. **`temperature: 0`は試したが逆効果だったため見送り**(上記参照)。config.yamlに
+   temperature指定は追加していない
+2. `Hermes-3-Llama-3.1-8B`を`ollama_chat/`プレフィックスで同条件(本番system prompt・
+   実物の15ツール)比較する(このplanの候補モデル表参照)。「今日の予定を教えて」
+   のような明確な要求で安定してtool_callsを返せるかを最低5回は試行して確認すること
+3. どちらも安定しなければ、「1段目モデルにツール呼び出しを完全に委ねる」設計自体を
+   再考する(例: キーワードベースの軽い事前フィルタと組み合わせる、get_today_scheduleの
+   tool descriptionをより明確に書き直す、等)
+
+### 教訓
+
+- Ollama系モデルをlitellm経由でtool-calling目的に使う場合は**必ず`ollama_chat/`
+  プレフィックスを使うこと**(`ollama/`はtool-calling用途では非推奨、素の補完用)。
+  qwen系(`ollama-thirdwave-qwen2.5:7b`等)は元々tools無効化(strip)しているため
+  影響は無いが、tool-callingを使わせるモデルを今後追加する際は必ず`ollama_chat/`にする。
+- モデルの信頼性検証は、簡易テストケースだけでなく**本番と全く同じsystem prompt・
+  tools定義・呼び出し経路(litellm込み)**で行わないと、見かけ上良好でも本番で
+  再現しない/逆に本番でしか顕在化しないバグを見逃す。
