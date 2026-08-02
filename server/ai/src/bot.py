@@ -310,8 +310,9 @@ DIARY_DIR = Path(os.environ.get("DIARY_DIR", "/app/diary"))
 async def _polish_diary_content(draft: str, mood: str = "") -> str:
     """save_diaryツール呼び出し時のcontentは、tool判断担当モデル
     (TOOL_LLM_MODEL、tool判断精度優先で文章力は二の次)がその場で書いた下書き。
-    日記だけは文章力を優先したいので、DIARY_LLM_MODELに下書きを渡して
-    親しみやすい日記文に整形し直させる(非対話的な処理で速度より質を優先してよい)。
+    日記だけは文章力を優先したいので、DIARY_LLM_MODELに下書きを渡して簡潔に
+    整形し直させる(非対話的な処理で速度より質を優先してよい)。ワニ博士の
+    キャラクター口調は付けず、あくまで内容を簡潔にまとめるだけ。
     失敗時は下書きをそのまま使う。"""
     draft = (draft or "").strip()
     if not draft:
@@ -320,11 +321,10 @@ async def _polish_diary_content(draft: str, mood: str = "") -> str:
         resp = await llm_client.chat.completions.create(
             model=DIARY_LLM_MODEL,
             messages=[
-                {"role": "system", "content": SYSTEM_INSTRUCTION},
                 {"role": "user", "content": (
-                    "以下はこっこの今日の日記の下書き(気分・出来事の箇条書き程度)。"
-                    "誇張や創作は加えず、この内容だけを使って、親しみやすい"
-                    "'〜のだ'口調の日記らしい数行の文章に整形して。\n\n"
+                    "以下は今日の日記の下書き(気分・出来事の箇条書き程度)。"
+                    "誇張や創作、キャラクター口調は加えず、この内容だけを使って、"
+                    "簡潔な数行の文章に整形して。\n\n"
                     f"【気分】{mood or '(未指定)'}\n【下書き】\n{draft}"
                 )},
             ],
@@ -1143,7 +1143,7 @@ async def flush_diary(ch=None) -> bool:
     status = await wani_list_tasks()
     material = ("今日話した進捗:\n" + "\n".join(notes)) if notes else "(会話での進捗記録なし)"
     prompt = (
-        "一日の終わりに、こっこの今日の日記を数行で書いて(本人視点・親しみやすい'〜のだ'口調)。"
+        "一日の終わりに、今日の日記を数行で書いて。キャラクター口調は付けず、簡潔に。"
         "誇張や創作はせず、下の素材に書かれた事実だけを使う。素材が乏しければ短くてよい。\n\n"
         f"【今日のタスク状況】\n{status}\n\n【素材】\n{material}"
     )
@@ -1151,16 +1151,15 @@ async def flush_diary(ch=None) -> bool:
     try:
         resp = await llm_client.chat.completions.create(
             model=DIARY_LLM_MODEL,
-            messages=[{"role": "system", "content": SYSTEM_INSTRUCTION},
-                      {"role": "user", "content": prompt}])
+            messages=[{"role": "user", "content": prompt}])
         content = (resp.choices[0].message.content or "").strip()
     except Exception:
         log.exception("日記の自動生成に失敗")
     if not content:
         # LLMが使えなくても記録は残す(素材の素直な列挙)
-        content = "自動記録なのだ。\n" + (
+        content = "自動記録。\n" + (
             "\n".join(f"- {n}" for n in notes) if notes else "特筆事項なし。")
-    content += "\n\n※ 会話からsave_diaryが呼ばれなかったため自動保存したのだ(編集可)。"
+    content += "\n\n※ 会話からsave_diaryが呼ばれなかったため自動保存(編集可)。"
     save_diary_entry(content)
     if ch:
         try:
