@@ -101,10 +101,19 @@ model_list枠を追加するだけでOpenWebUIのドロップダウンに出て�
 | `ollama-thirdwave-qwen3:14b` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換。ただし遅い | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認。「賢いが遅すぎる」との評価だったため、下の`qwen3:8b`を中間サイズとして追加した |
 | `ollama-thirdwave-qwen3:8b`(2026-08-01追加) | `qwen3:8b` | qwen3:14bとqwen2.5:7bの中間。**OpenWebUIでの日常使いの既定候補** | Q4で約6GB、CPU/GPU分散54%/46%(14bは74%/26%)とGPUに乗る比率が高い。`think:false`込みで簡単な質問13秒台、やや複雑な質問(倒立振子の制御理論など)でも20秒台。質問品質はqwen3:14bと同系統で維持されていると実測で確認 |
 | `ollama-thirdwave-qwen2.5-coder:14b` | `qwen2.5-coder:14b` | 個人開発の相談・このサーバー自体の設定(docker-compose/yaml等)に関する質問 | Q4で約9GB。1回の応答で約35秒(ロード込み約53秒)、docker-composeのhealthcheck構文などは実用的な精度で回答できた |
+| `ollama-thirdwave-gpt-oss:20b`(2026-08-02追加) | `gpt-oss:20b` | 「思い切って強いのも」との要望で追加。qwen3:14bよりさらに上位、じっくり考えさせたい質問向け | OpenAI公開のMoE(総20B、活性化パラメータは一部)。Q4相当で約14GB、CPU/GPU分散81%/19%。常に内部で推論過程を経るため簡単な質問でも実測約75秒(ロード24秒+生成27秒)。回答自体の質・構成は良好(推論過程と最終回答がAPIレスポンス上で構造化されて分離されている) |
+| `ollama-thirdwave-qwen2.5:3b`(2026-08-02追加) | `qwen2.5:3b` | 「即答してほしい」との要望で追加。雑談・簡単な質問向け | Q4で約2.2GBと小さく**4GB VRAMに100%乗り切る**。実測でロード込み4.5秒(「1+1は?」相当)。`qwen3:4b`も検討したが、`think:false`を送っても思考モードが無効化されず簡単な質問でも15秒以上かかったため不採用にした(thinkingモード自体を持たない旧世代のqwen2.5系を採用) |
 
 `ollama-thirdwave-qwen2.5:7b`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に
 stripし、日本語強制のsystem messageを挿入する(`strip_tools_ollama_gpu.py`の
 `TARGET_MODELS`に追加済み)。fallbackも同じパターンで`gemini-2.5-flash-vertex`。
+
+**timeoutに関する注意(2026-08-02発見)**: `litellm_settings.request_timeout: 30`は
+全モデル共通の既定値だが、`qwen3:14b`(実測約50秒)・`qwen2.5-coder:14b`(約53秒)・
+`gpt-oss:20b`(約75秒)はこれを超えるため、各model_listエントリの`litellm_params.timeout`
+で個別に上書きしている(90/90/150秒)。この上書きを忘れると、重いモデルは常にタイムアウトで
+Geminiへ静かにフォールバックし続け、実際にはローカルモデルが一度も使われない状態になる。
+新しく重いモデルを追加する際は必ず実測してtimeoutを設定すること。
 
 ## フォールバックの仕組み
 

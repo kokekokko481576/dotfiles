@@ -1,7 +1,8 @@
 """
-GPU推論ノード(RTX3050Tiラップトップ)上の「回答専用」qwen系モデル
+GPU推論ノード(RTX3050Tiラップトップ)上の「回答専用」モデル群
 (ollama-thirdwave-qwen2.5:7b, ollama-thirdwave-qwen3:14b, ollama-thirdwave-qwen3:8b,
-ollama-thirdwave-qwen2.5-coder:14b。model_nameの命名は
+ollama-thirdwave-qwen2.5-coder:14b, ollama-thirdwave-gpt-oss:20b,
+ollama-thirdwave-qwen2.5:3b。model_nameの命名は
 "ollama-thirdwave-<モデル名>:<パラメータ数>b"で統一)向けのlitellm pre-call hook。
 tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象外
 (TARGET_MODELSに含めない。toolsが必要な役目なのでstripしてはいけない)。
@@ -27,6 +28,13 @@ tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象�
    ラップトップでの実測値)。効いていなければ、OpenWebUI側のReasoning/Thinkingトグルを
    手動でOFFにする運用に切り替える(モデル自体はthinking対応モデルとして
    認識されるはずなので、OpenWebUIが独自にトグルを出す可能性が高い)。
+   なお`qwen3:4b`はthink:falseを送っても思考モードが無効化されないことを実測で確認した
+   (4Bだけの個体差か不明)ため採用を見送っている。THINKING_MODELSに追加しないこと。
+
+4. `gpt-oss:20b`(ollama-thirdwave-gpt-oss:20b)は上記qwen3の`think`とは別の推論制御
+   方式(reasoning effort)を持つが、この変更時点でON/OFF切替方法は未確認・未使用。
+   常に推論過程を経るため簡単な質問でも約75秒かかる(実測)。THINKING_MODELSには
+   含めていない(thinkキーを送っても意味を持たない可能性が高いため)。
 
 詳細: guide/22_GPU推論ノード設定.md
 """
@@ -38,6 +46,8 @@ TARGET_MODELS = {
     "ollama-thirdwave-qwen3:14b",
     "ollama-thirdwave-qwen3:8b",
     "ollama-thirdwave-qwen2.5-coder:14b",
+    "ollama-thirdwave-gpt-oss:20b",
+    "ollama-thirdwave-qwen2.5:3b",
 }
 THINKING_MODELS = {"ollama-thirdwave-qwen3:14b", "ollama-thirdwave-qwen3:8b"}
 STRIP_KEYS = ("tools", "tool_choice", "functions", "function_call")

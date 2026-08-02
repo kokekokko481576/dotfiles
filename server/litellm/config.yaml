@@ -43,10 +43,12 @@ model_list:
   # OpenWebUI向けの「もう少し賢いモデル」枠(2026-08-01追加)。qwen2.5:7bより上位の
   # 汎用モデル。工学・制御系の質問や雑談向け。Q4で約9GB、4GB VRAMなので大部分が
   # CPUオフロードになり、qwen2.5:7bよりさらに応答が遅い(思考モードON時は数分)。
+  # timeoutは下記「timeoutに関する注意」参照(実測約50秒のため既定30秒を上書き)。
   - model_name: "ollama-thirdwave-qwen3:14b"
     litellm_params:
       model: ollama_chat/qwen3:14b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
+      timeout: 90
   # qwen3:14bが「賢いが遅すぎる」との評価だったため追加した中間サイズ(2026-08-01)。
   # 同じqwen3系で回答の質は維持しつつ、Q4で約6GB・CPU/GPU分散54%/46%(14bは74%/26%)と
   # GPUに乗る比率が高く、think:false込みで簡単な質問13秒台・やや複雑な質問でも20秒台と
@@ -55,22 +57,51 @@ model_list:
     litellm_params:
       model: ollama_chat/qwen3:8b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
+      timeout: 60
   # 個人開発・このサーバー自体の設定(docker-compose/yaml等)相談向けのコード特化モデル。
-  # 同じくQ4で約9GB、応答は数十秒〜。
+  # 同じくQ4で約9GB、応答は数十秒〜(実測: ロード込み約53秒)。
   - model_name: "ollama-thirdwave-qwen2.5-coder:14b"
     litellm_params:
       model: ollama_chat/qwen2.5-coder:14b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
+      timeout: 90
+  # 「思い切って強いモデルも」との要望で追加(2026-08-02)。gpt-oss(OpenAI公開のMoE、
+  # 総パラメータ20B・活性化パラメータは一部のみ)。Q4相当で約14GB、CPU/GPU分散81%/19%。
+  # 常に内部で推論過程(reasoningフィールド、qwen3のthinkとは別の仕組みでON/OFF切替は
+  # 未確認)を経るため、簡単な質問でも実測約75秒(ロード24秒+生成27秒)かかる。
+  # 回答自体の質・構成は良好(推論過程と最終回答が構造化されて分離されている)。
+  - model_name: "ollama-thirdwave-gpt-oss:20b"
+    litellm_params:
+      model: ollama_chat/gpt-oss:20b
+      api_base: os.environ/GPU_NODE_OLLAMA_URL
+      timeout: 150
+  # 「即答してほしい」との要望で追加(2026-08-02)。qwen3:4bも試したが、think:falseを
+  # 送っても思考モードが無効化されず簡単な質問でも15秒以上かかったため不採用
+  # (thinking機能を持たない旧世代のqwen2.5系に変更)。Q4で約2.2GBと小さく、
+  # 4GB VRAMに100%乗り切る。実測: 「1+1は?」相当の質問がロード込み4.5秒。
+  - model_name: "ollama-thirdwave-qwen2.5:3b"
+    litellm_params:
+      model: ollama_chat/qwen2.5:3b
+      api_base: os.environ/GPU_NODE_OLLAMA_URL
 
 litellm_settings:
   drop_params: true
-  # 回答専用のqwen系モデル(ollama-thirdwave-qwen2.5:7b/-qwen3:14b/-qwen2.5-coder:14b)は
-  # tools/functions付きリクエストを渡すと無関係なツールのJSONスキーマをそのまま
-  # 出力してしまう不具合があるため、これらのモデル宛のリクエストからtools系
-  # パラメータを機械的に取り除く(llama3-groq-tool-use:8bは対象外)。詳細はstrip_tools_ollama_gpu.py参照。
+  # 回答専用のモデル群(ollama-thirdwave-qwen2.5:7b/-qwen3:14b/-qwen3:8b/
+  # -qwen2.5-coder:14b/-gpt-oss:20b/-qwen2.5:3b)はtools/functions付きリクエストを
+  # 渡すと無関係なツールのJSONスキーマをそのまま出力してしまう不具合があるため、
+  # これらのモデル宛のリクエストからtools系パラメータを機械的に取り除く
+  # (llama3-groq-tool-use:8bは対象外)。詳細はstrip_tools_ollama_gpu.py参照。
   callbacks: ["strip_tools_ollama_gpu.strip_tools_instance"]
   # 429などで延々リトライして呼び出し側がタイムアウトするのを防ぐ。
   # 1回だけリトライして、ダメなら下のfallbacksへ即移る。
+  # 注意: この30秒はGemini/DeepSeek/軽量Ollamaモデル向けの既定値。qwen3:14b/
+  # qwen2.5-coder:14b/gpt-oss:20bのような重いモデルは実測で50〜75秒かかるため、
+  # 各model_listエントリのlitellm_paramsに`timeout:`を個別指定して上書きしている
+  # (2026-08-02発見: この上書きをせずに追加していたら、重いモデルは常にタイムアウトで
+  # Geminiへ静かにフォールバックし続けていたはず)。新しく重いOllamaモデルを追加する際は
+  # 必ず実測してtimeoutを個別設定すること。GPU推論ノード自体が未接続の場合の検知は
+  # TCP接続失敗で即座に起きるため、この個別timeout延長が「ノード停止時の検知」を
+  # 遅らせることはない。
   num_retries: 1
   request_timeout: 30
   # flashが429(分間レート超過)になったら、別quotaのpro(Vertex)へ自動で切り替える。
@@ -85,3 +116,5 @@ litellm_settings:
     - "ollama-thirdwave-qwen3:14b": ["gemini-2.5-flash-vertex"]
     - "ollama-thirdwave-qwen3:8b": ["gemini-2.5-flash-vertex"]
     - "ollama-thirdwave-qwen2.5-coder:14b": ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-gpt-oss:20b": ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-qwen2.5:3b": ["gemini-2.5-flash-vertex"]
