@@ -1,0 +1,9 @@
+server:
+  port: 80
+  database: "/home/filebrowser/data/database.db"
+  cacheDir: "/home/filebrowser/data/cache"
+  sources:
+    - path: /folder
+      name: "data"
+      config:
+        defaultEnabled: true

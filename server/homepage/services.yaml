@@ -11,6 +11,12 @@
         siteMonitor: http://kokko-server-pavilion:4533/ping
         icon: navidrome.png
 
+    - File Browser:
+        href: http://kokko-server-pavilion:8081
+        description: サーバー上ファイルの閲覧・編集(スマホ向け)
+        siteMonitor: http://kokko-server-pavilion:8081
+        icon: filebrowser.png
+
     - OpenWebUI:
         href: http://kokko-server-pavilion:3000
         description: AIチャット (Gemini)

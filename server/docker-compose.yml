@@ -150,6 +150,30 @@ services:
       retries: 3
 
   # ================================================================
+  # File Browser Quantum — スマホ等からサーバー上のファイルを閲覧・編集できるWeb UI
+  # (guide/23_filebrowser設定.md参照)。/mnt/data配下を読み書き可能で公開する。
+  # Sambaと違いブラウザだけで完結するのでスマホから使いやすい。
+  # 元祖filebrowser/filebrowserは2026-09-01にアーカイブ予定(開発終了)のため、
+  # アクティブにメンテされているfork(gtsteffaniak/filebrowser、通称Quantum)を採用。
+  # ufwのデフォルト方針(tailscale0以外は拒否)により自動的にtailscale限定。
+  # アクセス: http://kokko-server-pavilion:8081（初回admin/adminでログイン後、
+  # 必ずパスワードを変更すること）
+  # ================================================================
+  filebrowser:
+    container_name: filebrowser
+    image: gtstef/filebrowser:stable
+    ports:
+      - "8081:80"
+    volumes:
+      - /mnt/data:/folder
+      - ./filebrowser/config.yaml:/config/config.yaml:ro
+      - filebrowser-data:/home/filebrowser/data
+    environment:
+      - FILEBROWSER_CONFIG=/config/config.yaml
+    restart: always
+    mem_limit: 256m
+
+  # ================================================================
   # OpenWebUI — AIチャットUI（Gemini / Ollama 共通フロントエンド）
   # アクセス: http://kokko-server-pavilion:3000
   # ================================================================
@@ -721,3 +745,4 @@ volumes:
   uptime-kuma-data:
   ollama-data:
   navidrome-data:
+  filebrowser-data:
