@@ -13,13 +13,47 @@ Search JSON API(キー・API有効化・billing全て設定済みでも403が解
 (googleSearchとfunctionDeclarationsは同一リクエストで併用不可)とは干渉しない。
 """
 import os
+import asyncio
+import ipaddress
 import logging
 from html.parser import HTMLParser
+from urllib.parse import urlparse
 
 import aiohttp
+from yarl import URL
 from openai import AsyncOpenAI
 
 log = logging.getLogger(__name__)
+
+# fetch_urlのSSRF対策。web_search/fetch_urlの結果はプロンプトインジェクション経由で
+# 「このURLも見てきて」と誘導されうる外部由来の指示になりうるため、内部専用サービス
+# (litellm/ollama/tailscale上のGPU推論ノード等)への到達を確実に遮断する。
+# ホスト名ベースの許可リストではなく解決後のIPで判定することで、Dockerの内部DNS名
+# (litellm, wani等)経由の迂回も防ぐ。
+_BLOCKED_NETWORKS = [
+    ipaddress.ip_network("127.0.0.0/8"),      # loopback
+    ipaddress.ip_network("10.0.0.0/8"),       # RFC1918
+    ipaddress.ip_network("172.16.0.0/12"),    # RFC1918(dockerブリッジ含む)
+    ipaddress.ip_network("192.168.0.0/16"),   # RFC1918
+    ipaddress.ip_network("169.254.0.0/16"),   # link-local
+    ipaddress.ip_network("100.64.0.0/10"),    # Tailscale CGNAT
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+]
+
+
+async def _resolve_is_blocked(hostname: str) -> bool:
+    """hostnameを解決し、内部/プライベートIPに解決されるなら真を返す。"""
+    try:
+        infos = await asyncio.get_event_loop().getaddrinfo(hostname, None)
+    except Exception:
+        return True  # 解決できないホストは安全側に倒して拒否
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if any(ip in net for net in _BLOCKED_NETWORKS):
+            return True
+    return False
 
 _UA = "Mozilla/5.0 (compatible; ButlerBot/1.0)"
 _TIMEOUT = aiohttp.ClientTimeout(total=15)
@@ -144,20 +178,38 @@ async def fetch_url(url: str, max_chars: int = 4000) -> str:
     """指定したURLの内容を取得し、HTMLタグを除いたテキストを返す。"""
     if not url.startswith(("http://", "https://")):
         return "http(s)から始まるURLを指定してください。"
+    # リダイレクトを自動追跡させると、外部の正規URLが内部アドレスへ302で
+    # すり替える形のSSRFを許してしまうため、自動追跡は無効化し、
+    # 1ホップずつ手動でリダイレクト先を再検証しながら辿る。
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.get(
-                url,
-                headers={"User-Agent": _UA},
-                timeout=_TIMEOUT,
-                max_redirects=5,
-            ) as resp:
-                if resp.status != 200:
-                    return f"（取得に失敗しました: HTTP {resp.status}）"
-                content_type = resp.headers.get("Content-Type", "")
-                if "text" not in content_type and "html" not in content_type:
-                    return f"（テキスト系コンテンツではありません: {content_type}）"
-                raw = await resp.text(errors="ignore")
+            current_url = url
+            for _ in range(5):
+                hostname = urlparse(current_url).hostname or ""
+                if await _resolve_is_blocked(hostname):
+                    log.warning(f"fetch_url: 内部/プライベートアドレスへのアクセスを拒否: {current_url}")
+                    return "拒否: 内部ネットワーク宛のURLは取得できません。"
+                async with session.get(
+                    current_url,
+                    headers={"User-Agent": _UA},
+                    timeout=_TIMEOUT,
+                    allow_redirects=False,
+                ) as resp:
+                    if resp.status in (301, 302, 303, 307, 308):
+                        location = resp.headers.get("Location")
+                        if not location:
+                            return "（取得に失敗しました: リダイレクト先が不明）"
+                        current_url = str(resp.url.join(URL(location)))
+                        continue
+                    if resp.status != 200:
+                        return f"（取得に失敗しました: HTTP {resp.status}）"
+                    content_type = resp.headers.get("Content-Type", "")
+                    if "text" not in content_type and "html" not in content_type:
+                        return f"（テキスト系コンテンツではありません: {content_type}）"
+                    raw = await resp.text(errors="ignore")
+                    break
+            else:
+                return "（取得に失敗しました: リダイレクトが多すぎます）"
     except Exception as e:
         log.error(f"fetch_url error: {e}")
         return f"（取得に失敗しました: {e}）"

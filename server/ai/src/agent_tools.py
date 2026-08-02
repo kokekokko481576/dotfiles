@@ -304,6 +304,11 @@ def classify_shell(command: str) -> str:
         return "confirm"
     if any(hint in stripped for hint in _COMPOUND_HINTS):
         return "confirm"
+    # cat/grep等は許可リストに乗っているが、コマンド文字列自体に機密パスのヒントが
+    # 含まれる場合は許可リストより優先して要確認にする(is_sensitive_pathはread_file/
+    # write_file/list_dir向けだが、run_shell経由の閲覧も同じ基準で弾く)。
+    if is_sensitive_path(stripped):
+        return "confirm"
     if _SAFE_RE.match(stripped):
         return "auto"
     return "confirm"
