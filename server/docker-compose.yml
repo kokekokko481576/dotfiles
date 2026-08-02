@@ -409,6 +409,15 @@ services:
       - GITHUB_PROJECT_OWNER_TYPE=${GITHUB_PROJECT_OWNER_TYPE:-user}
       - GITHUB_PROJECT_NUMBER=${GITHUB_PROJECT_NUMBER:-0}
       - GITHUB_STATUS_FIELD_NAME=${GITHUB_STATUS_FIELD_NAME:-Status}
+      # 2026-08-02: 従来このLITELLM_*が未設定のため常時稼働の弱い3B CPUモデルに
+      # フォールバックしっぱなしだった。GPU推論ノードの強いモデル(既定gpt-oss:20b)を
+      # 主経路にする。即答不要のバッチジョブなのでtimeoutも長めに(実測ベースは
+      # litellm/config.yaml参照。issueごとに呼ぶため複数あると全体は長くなるが
+      # 許容範囲という判断)。呼び出し失敗時は引き続き3B CPUモデルへ自動フォールバック。
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
+      - LITELLM_BASE_URL=${LITELLM_BASE_URL:-http://litellm:4000/v1}
+      - LLM_MODEL=${WANI_LLM_MODEL:-ollama-thirdwave-gpt-oss:20b}
+      - JUDGE_LLM_TIMEOUT=${JUDGE_LLM_TIMEOUT:-200}
     volumes:
       - /mnt/data/ai/task-agent:/app/data
       # 3Bot共通のユーザープロフィール/大日程(リポジトリ内の単一ソース。read-only)
@@ -417,7 +426,8 @@ services:
       # (毎朝Ollamaで作り直さず計算を節約)。read-onlyで参照だけ
       - /mnt/data/ai/wani:/app/wani:ro
     depends_on:
-      - ollama
+      - ollama    # フォールバック用
+      - litellm   # 主経路(gpt-oss:20b)
     mem_limit: 256m
     profiles:
       - task-agent
@@ -462,11 +472,14 @@ services:
       - GITHUB_PROJECT_OWNER_TYPE=${GITHUB_PROJECT_OWNER_TYPE:-user}
       - GITHUB_PROJECT_NUMBER=${GITHUB_PROJECT_NUMBER:-0}
       - GITHUB_STATUS_FIELD_NAME=${GITHUB_STATUS_FIELD_NAME:-Status}
-      # 日次プランの選抜はGemini(LiteLLM)を主経路にする(3Bは指示追従が弱すぎたため)。
-      # 未設定ならllm_clientがOllamaにフォールバックする
+      # 日次プランの選抜はGPU推論ノードの強いモデル(既定gpt-oss:20b)を主経路にする。
+      # 元々は「3Bは指示追従が弱すぎたため」Geminiを優先していたが、gpt-oss:20bは
+      # 別枠として十分な精度がある。即答不要のバッチジョブなので時間がかかっても良い
+      # という判断(2026-08-02)。未設定ならllm_clientがOllama(3B)にフォールバックする
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
       - LITELLM_BASE_URL=${LITELLM_BASE_URL:-http://litellm:4000/v1}
-      - LLM_MODEL=${WANI_LLM_MODEL:-gemini-2.5-flash-vertex}
+      - LLM_MODEL=${WANI_LLM_MODEL:-ollama-thirdwave-gpt-oss:20b}
+      - JUDGE_LLM_TIMEOUT=${JUDGE_LLM_TIMEOUT:-200}
       # 今日の固定予定を取得して空き時間に時間割を組むため(butler-botと同じWebhook)
       - N8N_TODAY_SCHEDULE_URL=${N8N_TODAY_SCHEDULE_URL:-http://n8n:5678/webhook/today-schedule}
       # 未完了ToDoの取得(時間割へ組込み)と、繰り越した自動生成ToDoの削除(毎朝クリア)に使う
@@ -504,10 +517,11 @@ services:
       # 完了タスクの分類カテゴリ(未設定なら llm_client._DEFAULT_CATEGORIES を使う)。
       # 変えたいときだけ server/.env に DISTILL_CATEGORIES=院試勉強,研究,... を書く
       - DISTILL_CATEGORIES=${DISTILL_CATEGORIES:-院試勉強,研究,研究室の雑務,アルバイト,ロボコン,趣味,その他}
-      # 蒸留もGemini優先(未設定ならOllamaフォールバック)
+      # 蒸留もgpt-oss:20b優先(2026-08-02、未設定ならOllama 3Bフォールバック)
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
       - LITELLM_BASE_URL=${LITELLM_BASE_URL:-http://litellm:4000/v1}
-      - LLM_MODEL=${WANI_LLM_MODEL:-gemini-2.5-flash-vertex}
+      - LLM_MODEL=${WANI_LLM_MODEL:-ollama-thirdwave-gpt-oss:20b}
+      - JUDGE_LLM_TIMEOUT=${JUDGE_LLM_TIMEOUT:-200}
     volumes:
       - ./context/profile.md:/app/profile.md:ro
       # feedback/recommend_log.jsonl を読み、learned_prefs.md を書く

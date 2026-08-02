@@ -41,22 +41,26 @@ Python 3.14向けのwheelが無いバージョンが混ざっており、素の`
   および`aider-wrapper.sh`(または`~/.local/bin/aider`シンボリックリンク)が必要。
   dotfilesをそのデバイスにもcloneしていればそのまま使える。
 
-## 重要: litellmをtailscale IPで直接公開している(Docker/ufwの既知の落とし穴)
+## litellmをtailscale IPで直接公開している
 
 `docker-compose.yml`のlitellmサービスに`ports: - "100.95.62.66:4000:4000"`を追加して
-公開した。**素朴に`"4000:4000"`(0.0.0.0で公開)にしていた場合、ufwの
-「default deny incoming」を素通りしてLAN(場合によってはそれ以上)から無防備に
-到達可能になっていた**(Dockerが独自にiptablesルールを追加し、`DOCKER-USER`
-チェーンが空だとufwのルールが効かないため)。tailscaleのIPアドレスに明示的に
-bindすることで、tailscale以外からは到達できないようにしている(実測で
-LAN側IPからは接続不可、tailscale側IPからは到達可能なことを確認済み)。
+公開した。tailscaleのIPアドレスに明示的にbindすることで、tailscale以外からは
+到達できないようにしている(実測でLAN側IPからは接続不可、tailscale側IPからは
+到達可能なことを確認済み)。
 
-**この問題は今回のlitellmポートに限らず、他の`ports:`で公開している全サービス
-(OpenWebUI/Navidrome/Immich/Kuma等)にも共通して当てはまりうる。** 現状は
-自宅LAN止まり(ルーターでポート転送していない前提)だが、意図としては
-「tailscale限定」のはずのサービスがLANからも無制限に到達可能になっている
-可能性がある。優先度高めで一度棚卸しすることを推奨(このガイドの範囲外、
-別途対応)。
+**訂正(2026-08-02)**: 導入時、この変更をDocker/ufwの既知の落とし穴
+(`DOCKER-USER`チェーンが空だとufwのdefault denyを素通りする問題)への対策として
+説明していたが、これは誤りだった。`docker info`で確認したところこのサーバーは
+`EnableUserlandProxy: true`で動いており、`docker-proxy`プロセスが実際にホストの
+ポートをlistenする方式のため、公開ポートへの接続は通常のINPUT chainに乗り、
+ufwの制御下に正しく入る(`plan/08_security.md`に2026-07-05時点の同じ調査結果が
+既に記録されていた)。つまり素朴に`0.0.0.0`で公開していても、ufwの
+「tailscale0以外は`ALLOW`ルールが無い限りdeny」という既定方針により元々
+到達不可だったので、tailscale IPへの明示bindは実際には脆弱性の修正ではなく
+念のための多重防御(かつtailscale IPが変わると即座に到達不能になるという
+新たな脆弱性を負っている点は留意)。他サービス(OpenWebUI/Navidrome/Immich/Kuma等)
+についても同様にufwで既に保護されていることを確認済み(このファイル下部、
+または別途セキュリティ確認の記録参照)。
 
 ## 使い方
 

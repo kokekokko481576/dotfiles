@@ -76,6 +76,14 @@ CONFIRM_TIMEOUT_SEC = 300
 llm_client = AsyncOpenAI(base_url=LITELLM_BASE_URL, api_key=LITELLM_MASTER_KEY,
                          timeout=60.0, max_retries=1)
 
+# 日記(DIARY_LLM_MODEL、既定gpt-oss:20b)のような「即答不要・時間をかけて質を
+# 優先してよい」処理専用のクライアント。上のllm_client(60秒)だと、重いローカル
+# モデル(litellm側のtimeout: 150秒、config.yaml参照)が終わる前にクライアント側で
+# 先にタイムアウトしてしまう(2026-08-02実際に発生)。litellm側のtimeout+
+# フォールバック分の余裕を見て十分長く取る。
+llm_client_batch = AsyncOpenAI(base_url=LITELLM_BASE_URL, api_key=LITELLM_MASTER_KEY,
+                                timeout=400.0, max_retries=1)
+
 # キャラクターの口調はモデルの曖昧な知識やWeb検索に頼らず、このファイルで明示的に与える。
 PERSONA_FILE = Path(__file__).parent / "persona_wanihakase.md"
 PERSONA_STYLE = PERSONA_FILE.read_text(encoding="utf-8") if PERSONA_FILE.exists() else ""
@@ -318,7 +326,7 @@ async def _polish_diary_content(draft: str, mood: str = "") -> str:
     if not draft:
         return draft
     try:
-        resp = await llm_client.chat.completions.create(
+        resp = await llm_client_batch.chat.completions.create(
             model=DIARY_LLM_MODEL,
             messages=[
                 {"role": "user", "content": (
@@ -1154,7 +1162,7 @@ async def flush_diary(ch=None) -> bool:
     )
     content = ""
     try:
-        resp = await llm_client.chat.completions.create(
+        resp = await llm_client_batch.chat.completions.create(
             model=DIARY_LLM_MODEL,
             messages=[{"role": "user", "content": prompt}])
         content = (resp.choices[0].message.content or "").strip()
