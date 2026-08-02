@@ -37,6 +37,10 @@ LLM_MODEL           = os.environ.get("LLM_MODEL", "gemini-2.5-flash-vertex")
 # 最終回答を生成させ直す。
 # 空(未設定)なら従来通りLLM_MODEL一本でループする(既定は無効、安全側デフォルト)。
 TOOL_LLM_MODEL      = os.environ.get("TOOL_LLM_MODEL", "")
+# 日記だけは文章力を優先したいので、LLM_MODELとは別に指定できるようにする
+# (例: ollama-thirdwave-qwen3:8b。日記は速度より質を優先してよい非対話的な処理のため)。
+# 空(未設定)ならLLM_MODELをそのまま使う。
+DIARY_LLM_MODEL     = os.environ.get("DIARY_LLM_MODEL", "") or LLM_MODEL
 CONTEXT_DIR         = Path(os.environ.get("CONTEXT_DIR", "/app/context"))
 CONTEXT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -301,6 +305,35 @@ async def write_todos(items: list[dict]) -> tuple[int, int]:
 
 # ---- 日記(振り返り)の保存 ----
 DIARY_DIR = Path(os.environ.get("DIARY_DIR", "/app/diary"))
+
+
+async def _polish_diary_content(draft: str, mood: str = "") -> str:
+    """save_diaryツール呼び出し時のcontentは、tool判断担当モデル
+    (TOOL_LLM_MODEL、tool判断精度優先で文章力は二の次)がその場で書いた下書き。
+    日記だけは文章力を優先したいので、DIARY_LLM_MODELに下書きを渡して
+    親しみやすい日記文に整形し直させる(非対話的な処理で速度より質を優先してよい)。
+    失敗時は下書きをそのまま使う。"""
+    draft = (draft or "").strip()
+    if not draft:
+        return draft
+    try:
+        resp = await llm_client.chat.completions.create(
+            model=DIARY_LLM_MODEL,
+            messages=[
+                {"role": "system", "content": SYSTEM_INSTRUCTION},
+                {"role": "user", "content": (
+                    "以下はこっこの今日の日記の下書き(気分・出来事の箇条書き程度)。"
+                    "誇張や創作は加えず、この内容だけを使って、親しみやすい"
+                    "'〜のだ'口調の日記らしい数行の文章に整形して。\n\n"
+                    f"【気分】{mood or '(未指定)'}\n【下書き】\n{draft}"
+                )},
+            ],
+        )
+        polished = (resp.choices[0].message.content or "").strip()
+        return polished or draft
+    except Exception:
+        log.exception("日記の整形に失敗、下書きをそのまま保存する")
+        return draft
 
 
 def save_diary_entry(content: str, mood: str = "") -> str:
@@ -799,8 +832,10 @@ async def run_agent_turn(channel, requester, messages: list) -> tuple[str, list]
                     result = {"ok": True, "output": update_progress_file(
                         args.get("domain", ""), args.get("note", ""))}
                 elif name == "save_diary":
+                    polished = await _polish_diary_content(
+                        args.get("content", ""), args.get("mood", ""))
                     result = {"ok": True, "output": save_diary_entry(
-                        args.get("content", ""), args.get("mood", ""))}
+                        polished, args.get("mood", ""))}
                 elif name == "update_task_status":
                     result = {"ok": True, "output": await wani_update_status(
                         args.get("status", ""),
@@ -1115,7 +1150,7 @@ async def flush_diary(ch=None) -> bool:
     content = ""
     try:
         resp = await llm_client.chat.completions.create(
-            model=LLM_MODEL,
+            model=DIARY_LLM_MODEL,
             messages=[{"role": "system", "content": SYSTEM_INSTRUCTION},
                       {"role": "user", "content": prompt}])
         content = (resp.choices[0].message.content or "").strip()

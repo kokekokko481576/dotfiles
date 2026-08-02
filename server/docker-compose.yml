@@ -279,6 +279,9 @@ services:
       # 二段構成(plan/19)。tool判断だけをこのモデルに担当させ、最終回答はLLM_MODELが
       # 生成し直す。未設定ならLLM_MODEL一本の従来動作(既定は無効)。
       - TOOL_LLM_MODEL=${BUTLER_TOOL_LLM_MODEL:-}
+      # 日記だけは文章力を優先したいので別モデル指定可能(例: ollama-thirdwave-qwen3:8b)。
+      # 未設定ならLLM_MODELをそのまま使う。
+      - DIARY_LLM_MODEL=${BUTLER_DIARY_LLM_MODEL:-}
       # 送る会話履歴の上限メッセージ数(読み過ぎ抑制)。未設定なら bot.py の既定
       - HISTORY_MAX_MESSAGES=${HISTORY_MAX_MESSAGES:-16}
     restart: unless-stopped
