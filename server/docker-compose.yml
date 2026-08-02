@@ -221,6 +221,16 @@ services:
   litellm:
     container_name: litellm
     image: ghcr.io/berriai/litellm:main-stable
+    # tailscale内の他デバイス(母艦にSSHせず直接aider等を動かす用途、guide/24参照)から
+    # 直接叩けるようホストポート公開。
+    # 注意: Dockerが公開するポートはufwの「default deny incoming」を素通りする
+    # 既知の問題があり(DOCKER-USERチェーンが空だと発生)、0.0.0.0:4000で公開すると
+    # LAN(場合によってはそれ以上)から無防備に到達可能になってしまう。そのため
+    # tailscaleのIPアドレスに明示的にbindし、tailscale以外からは到達できないように
+    # している(呼び出しにはLITELLM_MASTER_KEYも必要)。tailscale IPが変わった場合は
+    # ${GPU_NODE_TAILSCALE_IP}相当の値を更新すること(`tailscale ip -4`で確認)。
+    ports:
+      - "${SERVER_TAILSCALE_IP:-100.95.62.66}:4000:4000"
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
       - ./litellm/strip_tools_ollama_gpu.py:/app/strip_tools_ollama_gpu.py:ro

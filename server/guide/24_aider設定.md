@@ -2,7 +2,8 @@
 
 Claude Codeのような「対話しながらファイルを編集・gitコミットしてくれるCLI」を、
 litellm経由でGPU推論ノードのローカルモデル(qwen2.5-coder:14b)で使えるようにする。
-Tailscale経由でSSH(Termix等)して`aider`と打つだけで、どのデバイスからでも使える。
+母艦にSSHしなくても、tailscale内の他デバイス上で直接`aider`を実行できる
+(litellmをtailscale IPで直接公開しているため)。
 
 ## なぜdocker化しているか
 
@@ -18,19 +19,44 @@ Python 3.14向けのwheelが無いバージョンが混ざっており、素の`
 - `server/aider/aider-wrapper.sh`: 実行ラッパー。`~/.local/bin/aider`からこのファイルへ
   シンボリックリンクを張ってあるので、PATHが通っていればどのディレクトリからでも
   `aider`とだけ打てば動く。やっていること:
-  - litellmと同じdocker network(`server_default`)に参加させ、`http://litellm:4000/v1`
-    (OPENAI_API_BASE)経由でGPU推論ノードのモデルを呼べるようにする
-  - `server/.env`の`LITELLM_MASTER_KEY`を自動で読んでAPIキーとして渡す
+  - `http://100.95.62.66:4000/v1`(母艦のtailscale IP、`LITELLM_URL`環境変数で上書き可)
+    経由でlitellmを直接叩く。母艦上でもtailscale内の他デバイス上でも同じ設定で動く
+    (docker networkへの参加は不要。母艦自身で動かす場合も同じtailscale IP経由になる)
+  - `LITELLM_MASTER_KEY`は環境変数で既に渡されていればそれを使い、無ければ
+    `~/dotfiles/server/.env`から読む(母艦以外のデバイスでdotfiles一式が無い場合は、
+    シェルの起動ファイル等で`export LITELLM_MASTER_KEY=...`しておく)
   - 既定モデルは`openai/ollama-thirdwave-qwen2.5-coder:14b`(`AIDER_MODEL`環境変数で
     上書き可能。例: `AIDER_MODEL=ollama-thirdwave-qwen3:14b aider ...`)
   - カレントディレクトリを`/workspace`としてマウント(そのディレクトリのgitリポジトリを
     編集する想定)
-  - `~/dotfiles/git/.gitconfig`を`/root/.gitconfig-host`としてマウントし、
-    イメージ側の`/root/.gitconfig`から`include.path`で読み込む(直接`/root/.gitconfig`に
-    マウントすると、Dockerfileで設定した`safe.directory`が上書きされて消えてしまうため)
+  - `~/dotfiles/git/.gitconfig`(無ければ`~/.gitconfig`)を`/root/.gitconfig-host`として
+    マウントし、イメージ側の`/root/.gitconfig`から`include.path`で読み込む(直接
+    `/root/.gitconfig`にマウントすると、Dockerfileで設定した`safe.directory`が
+    上書きされて消えてしまうため)
   - コンテナはroot、マウントされた作業ディレクトリはホスト側のUID(1000)所有のため、
     gitの「dubious ownership」保護に引っかかってdiff/commitが失敗する。これを
     Dockerfile側で`git config --global --add safe.directory '*'`により回避済み
+- 他デバイス(母艦以外)でaiderを使うには、そのデバイスにもDockerと
+  `aider-cli`イメージ(`server/aider/Dockerfile`をそのデバイス上でビルド)、
+  および`aider-wrapper.sh`(または`~/.local/bin/aider`シンボリックリンク)が必要。
+  dotfilesをそのデバイスにもcloneしていればそのまま使える。
+
+## 重要: litellmをtailscale IPで直接公開している(Docker/ufwの既知の落とし穴)
+
+`docker-compose.yml`のlitellmサービスに`ports: - "100.95.62.66:4000:4000"`を追加して
+公開した。**素朴に`"4000:4000"`(0.0.0.0で公開)にしていた場合、ufwの
+「default deny incoming」を素通りしてLAN(場合によってはそれ以上)から無防備に
+到達可能になっていた**(Dockerが独自にiptablesルールを追加し、`DOCKER-USER`
+チェーンが空だとufwのルールが効かないため)。tailscaleのIPアドレスに明示的に
+bindすることで、tailscale以外からは到達できないようにしている(実測で
+LAN側IPからは接続不可、tailscale側IPからは到達可能なことを確認済み)。
+
+**この問題は今回のlitellmポートに限らず、他の`ports:`で公開している全サービス
+(OpenWebUI/Navidrome/Immich/Kuma等)にも共通して当てはまりうる。** 現状は
+自宅LAN止まり(ルーターでポート転送していない前提)だが、意図としては
+「tailscale限定」のはずのサービスがLANからも無制限に到達可能になっている
+可能性がある。優先度高めで一度棚卸しすることを推奨(このガイドの範囲外、
+別途対応)。
 
 ## 使い方
 
