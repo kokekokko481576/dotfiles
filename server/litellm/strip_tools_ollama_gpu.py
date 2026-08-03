@@ -2,7 +2,7 @@
 GPU推論ノード(RTX3050Tiラップトップ)上の「回答専用」モデル群
 (ollama-thirdwave-qwen2.5:7b, ollama-thirdwave-qwen3:14b, ollama-thirdwave-qwen3:8b,
 ollama-thirdwave-qwen2.5-coder:14b, ollama-thirdwave-gpt-oss:20b,
-ollama-thirdwave-qwen2.5:3b。model_nameの命名は
+ollama-thirdwave-qwen2.5:3b, ollama-thirdwave-gemma3:27b。model_nameの命名は
 "ollama-thirdwave-<モデル名>:<パラメータ数>b"で統一)向けのlitellm pre-call hook。
 tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象外
 (TARGET_MODELSに含めない。toolsが必要な役目なのでstripしてはいけない)。
@@ -36,7 +36,14 @@ tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象�
    常に推論過程を経るため簡単な質問でも約75秒かかる(実測)。THINKING_MODELSには
    含めていない(thinkキーを送っても意味を持たない可能性が高いため)。
 
-5. OpenWebUIで「回答が途中で止まる」不具合の原因判明(2026-08-02〜03)。Ollamaは
+5a. `gemma3:27b`(ollama-thirdwave-gemma3:27b)は「5分程度まで待てる」との要望で
+   追加(2026-08-03)。Q4で約17GBあり、このラップトップの実RAM(14GB)+VRAM(4GB)を
+   超えるためswapに大きくあふれる(実測でswap使用量2.0GB→3.7GBまで増加、高止まり)が、
+   前段で不採用にした32B級(19GB超、19分待っても応答なしで強制終了)とは違い、
+   実測約4分(234秒、内訳: ロード32秒+生成182秒)で応答が完了することを確認できた。
+   thinkingモードは持たないため通常のqwen系と同様にTARGET_MODELSに含めるのみで良い。
+
+5b. OpenWebUIで「回答が途中で止まる」不具合の原因判明(2026-08-02〜03)。Ollamaは
    クライアントが明示しない限り`num_ctx`(コンテキスト長)の既定値4096で動作する
    (モデル自体はqwen3で40960等、実際にはもっと長いコンテキストに対応しているのに、
    ollama実行時は4096に切り詰められていた。`ollama ps`のcontext_lengthで実測確認)。
@@ -58,6 +65,7 @@ TARGET_MODELS = {
     "ollama-thirdwave-qwen2.5-coder:14b",
     "ollama-thirdwave-gpt-oss:20b",
     "ollama-thirdwave-qwen2.5:3b",
+    "ollama-thirdwave-gemma3:27b",
 }
 # num_ctx引き上げの対象は、tools剥ぎ取りの対象(TARGET_MODELS)に
 # tool-calling専用モデルも加えた全GPU推論ノードモデル。

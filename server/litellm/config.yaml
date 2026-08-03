@@ -83,19 +83,29 @@ model_list:
     litellm_params:
       model: ollama_chat/qwen2.5:3b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
+  # 「回答時間5分程度まで待てるので、もっと重いのも」との要望で追加(2026-08-03)。
+  # 30B〜40B級(19GB超)はswapで完全に破綻して不採用にした(guide/22参照)が、
+  # gemma3:27b(Q4で約17GB)はswapに大きくあふれつつも実測約4分(234秒)で応答完了する
+  # ことを確認したため採用。timeoutは実測+余裕を見て300秒。
+  - model_name: "ollama-thirdwave-gemma3:27b"
+    litellm_params:
+      model: ollama_chat/gemma3:27b
+      api_base: os.environ/GPU_NODE_OLLAMA_URL
+      timeout: 300
 
 litellm_settings:
   drop_params: true
   # 回答専用のモデル群(ollama-thirdwave-qwen2.5:7b/-qwen3:14b/-qwen3:8b/
-  # -qwen2.5-coder:14b/-gpt-oss:20b/-qwen2.5:3b)はtools/functions付きリクエストを
-  # 渡すと無関係なツールのJSONスキーマをそのまま出力してしまう不具合があるため、
-  # これらのモデル宛のリクエストからtools系パラメータを機械的に取り除く
+  # -qwen2.5-coder:14b/-gpt-oss:20b/-qwen2.5:3b/-gemma3:27b)はtools/functions付き
+  # リクエストを渡すと無関係なツールのJSONスキーマをそのまま出力してしまう不具合が
+  # あるため、これらのモデル宛のリクエストからtools系パラメータを機械的に取り除く
   # (llama3-groq-tool-use:8bは対象外)。詳細はstrip_tools_ollama_gpu.py参照。
   callbacks: ["strip_tools_ollama_gpu.strip_tools_instance"]
   # 429などで延々リトライして呼び出し側がタイムアウトするのを防ぐ。
   # 1回だけリトライして、ダメなら下のfallbacksへ即移る。
   # 注意: この30秒はGemini/DeepSeek/軽量Ollamaモデル向けの既定値。qwen3:14b/
-  # qwen2.5-coder:14b/gpt-oss:20bのような重いモデルは実測で50〜75秒かかるため、
+  # qwen2.5-coder:14b/gpt-oss:20bのような重いモデルは実測で50〜75秒、
+  # gemma3:27bはswapに大きくあふれ実測約234秒(4分弱)かかるため、
   # 各model_listエントリのlitellm_paramsに`timeout:`を個別指定して上書きしている
   # (2026-08-02発見: この上書きをせずに追加していたら、重いモデルは常にタイムアウトで
   # Geminiへ静かにフォールバックし続けていたはず)。新しく重いOllamaモデルを追加する際は
@@ -118,3 +128,4 @@ litellm_settings:
     - "ollama-thirdwave-qwen2.5-coder:14b": ["gemini-2.5-flash-vertex"]
     - "ollama-thirdwave-gpt-oss:20b": ["gemini-2.5-flash-vertex"]
     - "ollama-thirdwave-qwen2.5:3b": ["gemini-2.5-flash-vertex"]
+    - "ollama-thirdwave-gemma3:27b": ["gemini-2.5-flash-vertex"]
