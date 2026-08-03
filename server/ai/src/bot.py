@@ -32,13 +32,13 @@ LITELLM_BASE_URL    = os.environ.get("LITELLM_BASE_URL", "http://litellm:4000/v1
 LITELLM_MASTER_KEY  = os.environ["LITELLM_MASTER_KEY"]
 LLM_MODEL           = os.environ.get("LLM_MODEL", "gemini-2.5-flash-vertex")
 # 二段構成(plan/19_ollama-tool-router.md 案A)。設定した場合、エージェントループの
-# tool判断はこのモデル(例: ollama-thirdwave-llama3-groq-tool-use:8b)が担当し、
+# tool判断はこのモデル(例: Llama3-Groq-Tool-Use:8B-ollama-thirdwave)が担当し、
 # tool_callsを返さなくなった最後のターンだけLLM_MODELに同じ会話履歴を渡して
 # 最終回答を生成させ直す。
 # 空(未設定)なら従来通りLLM_MODEL一本でループする(既定は無効、安全側デフォルト)。
 TOOL_LLM_MODEL      = os.environ.get("TOOL_LLM_MODEL", "")
 # 日記だけは文章力を優先したいので、LLM_MODELとは別に指定できるようにする
-# (例: ollama-thirdwave-qwen3:8b。日記は速度より質を優先してよい非対話的な処理のため)。
+# (例: Qwen3:8B-ollama-thirdwave。日記は速度より質を優先してよい非対話的な処理のため)。
 # 空(未設定)ならLLM_MODELをそのまま使う。
 DIARY_LLM_MODEL     = os.environ.get("DIARY_LLM_MODEL", "") or LLM_MODEL
 CONTEXT_DIR         = Path(os.environ.get("CONTEXT_DIR", "/app/context"))

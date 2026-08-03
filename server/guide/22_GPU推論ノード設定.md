@@ -63,7 +63,7 @@ bash scripts/setup_gpu_node.sh llama3.1:8b
 GPU_NODE_OLLAMA_URL=http://<ラップトップのtailscale名>:11434
 ```
 
-`server/litellm/config.yaml`の`ollama-thirdwave-qwen2.5:7b`モデルが、ラップトップ側でpullしたモデルと
+`server/litellm/config.yaml`の`Qwen2.5:7B-ollama-thirdwave`モデルが、ラップトップ側でpullしたモデルと
 一致しているか確認(既定は`ollama_chat/qwen2.5:7b`で揃えてある。別モデルにした場合は
 `model: ollama_chat/<モデル名>`を書き換える。**`ollama/`プレフィックスではなく`ollama_chat/`を
 使うこと** — `ollama/`はtool-calling処理やカスタムパラメータの転送が壊れることが実測で
@@ -83,28 +83,29 @@ docker compose restart litellm  # config.yamlはbind mountなので up -d では
 # 母艦から直接
 curl http://<ラップトップのtailscale名>:11434/api/tags
 
-# litellm経由(OpenWebUIのモデル一覧に "ollama-thirdwave-qwen2.5:7b" が出ていれば登録済み)
+# litellm経由(OpenWebUIのモデル一覧に "Qwen2.5:7B-ollama-thirdwave" が出ていれば登録済み)
 ```
 
-OpenWebUIは既にlitellmをconnection登録済みのため、`ollama-thirdwave-qwen2.5:7b`は追加設定なしで
+OpenWebUIは既にlitellmをconnection登録済みのため、`Qwen2.5:7B-ollama-thirdwave`は追加設定なしで
 モデル選択ドロップダウンに自動的に出てくる。
 
 ## OpenWebUI向けの追加モデル(2026-08-01追加)
 
 qwen2.5:7bより上位のモデルもいくつか追加した。用途に応じて使い分ける想定。
 いずれもラップトップ側で`ollama pull <モデル名>`し、`litellm/config.yaml`に
-model_list枠を追加するだけでOpenWebUIのドロップダウンに出てくる(`ollama-thirdwave-qwen2.5:7b`と
+model_list枠を追加するだけでOpenWebUIのドロップダウンに出てくる(`Qwen2.5:7B-ollama-thirdwave`と
 同じ仕組み)。
 
 | model_name(litellm) | Ollamaモデル | 用途 | 実測メモ |
 |---|---|---|---|
-| `ollama-thirdwave-qwen3:14b` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換。ただし遅い | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認。「賢いが遅すぎる」との評価だったため、下の`qwen3:8b`を中間サイズとして追加した |
-| `ollama-thirdwave-qwen3:8b`(2026-08-01追加) | `qwen3:8b` | qwen3:14bとqwen2.5:7bの中間。**OpenWebUIでの日常使いの既定候補** | Q4で約6GB、CPU/GPU分散54%/46%(14bは74%/26%)とGPUに乗る比率が高い。`think:false`込みで簡単な質問13秒台、やや複雑な質問(倒立振子の制御理論など)でも20秒台。質問品質はqwen3:14bと同系統で維持されていると実測で確認 |
-| `ollama-thirdwave-qwen2.5-coder:14b` | `qwen2.5-coder:14b` | 個人開発の相談・このサーバー自体の設定(docker-compose/yaml等)に関する質問 | Q4で約9GB。1回の応答で約35秒(ロード込み約53秒)、docker-composeのhealthcheck構文などは実用的な精度で回答できた |
-| `ollama-thirdwave-gpt-oss:20b`(2026-08-02追加) | `gpt-oss:20b` | 「思い切って強いのも」との要望で追加。qwen3:14bよりさらに上位、じっくり考えさせたい質問向け | OpenAI公開のMoE(総20B、活性化パラメータは一部)。Q4相当で約14GB、CPU/GPU分散81%/19%。常に内部で推論過程を経るため簡単な質問でも実測約75秒(ロード24秒+生成27秒)。回答自体の質・構成は良好(推論過程と最終回答がAPIレスポンス上で構造化されて分離されている) |
-| `ollama-thirdwave-qwen2.5:3b`(2026-08-02追加) | `qwen2.5:3b` | 「即答してほしい」との要望で追加。雑談・簡単な質問向け | Q4で約2.2GBと小さく**4GB VRAMに100%乗り切る**。実測でロード込み4.5秒(「1+1は?」相当)。`qwen3:4b`も検討したが、`think:false`を送っても思考モードが無効化されず簡単な質問でも15秒以上かかったため不採用にした(thinkingモード自体を持たない旧世代のqwen2.5系を採用) |
+| `Qwen3:14B-ollama-thirdwave` | `qwen3:14b` | 制御工学・一般的な工学質問・雑談など汎用の上位互換。ただし遅い | Q4で約10GB、CPU/GPU分散は74%/26%。**既定でthinkingモードが有効**で、簡単な質問でも1〜2分以上かかる(実測でタイムアウトした)。`think:false`指定で約50秒(ロード込み)まで短縮できることを確認。「賢いが遅すぎる」との評価だったため、下の`qwen3:8b`を中間サイズとして追加した |
+| `Qwen3:8B-ollama-thirdwave`(2026-08-01追加) | `qwen3:8b` | qwen3:14bとqwen2.5:7bの中間。**OpenWebUIでの日常使いの既定候補** | Q4で約6GB、CPU/GPU分散54%/46%(14bは74%/26%)とGPUに乗る比率が高い。`think:false`込みで簡単な質問13秒台、やや複雑な質問(倒立振子の制御理論など)でも20秒台。質問品質はqwen3:14bと同系統で維持されていると実測で確認 |
+| `Qwen2.5-Coder:14B-ollama-thirdwave` | `qwen2.5-coder:14b` | 個人開発の相談・このサーバー自体の設定(docker-compose/yaml等)に関する質問 | Q4で約9GB。1回の応答で約35秒(ロード込み約53秒)、docker-composeのhealthcheck構文などは実用的な精度で回答できた |
+| `GPT-OSS:20B-ollama-thirdwave`(2026-08-02追加) | `gpt-oss:20b` | 「思い切って強いのも」との要望で追加。qwen3:14bよりさらに上位、じっくり考えさせたい質問向け | OpenAI公開のMoE(総20B、活性化パラメータは一部)。Q4相当で約14GB、CPU/GPU分散81%/19%。常に内部で推論過程を経るため簡単な質問でも実測約75秒(ロード24秒+生成27秒)。回答自体の質・構成は良好(推論過程と最終回答がAPIレスポンス上で構造化されて分離されている) |
+| `Qwen2.5:3B-ollama-thirdwave`(2026-08-02追加) | `qwen2.5:3b` | 「即答してほしい」との要望で追加。雑談・簡単な質問向け | Q4で約2.2GBと小さく**4GB VRAMに100%乗り切る**。実測でロード込み4.5秒(「1+1は?」相当)。`qwen3:4b`も検討したが、`think:false`を送っても思考モードが無効化されず簡単な質問でも15秒以上かかったため不採用にした(thinkingモード自体を持たない旧世代のqwen2.5系を採用) |
+| `Gemma3:27B-ollama-thirdwave`(2026-08-03追加) | `gemma3:27b` | 「回答時間5分程度まで待てるので、もっと重いのも」との要望で追加。gpt-oss:20bよりさらにじっくり考えさせたい質問向け | Q4で約17GB、CPU/GPU分散89%/11%。実RAM(14GB)+VRAM(4GB)を超えるためswapに大きくあふれる(実測swap使用量2.0GB→3.7GBまで増加・高止まり)が、実測約4分(234秒、内訳: ロード32秒+生成182秒)で応答完了することを確認。thinkingモードは持たない |
 
-### 30B〜40B級は非現実的(2026-08-03、検証済み・不採用)
+### 30B〜40B級(19GB超)は非現実的(2026-08-03、検証済み・不採用)
 
 「もっと重たいのも」との要望で`qwen2.5:32b`(Q4で約19GB)を試したが、**実用に耐えないと判断し不採用**。
 このラップトップはRAM 14GB+VRAM 4GBで合計18GB程度しかなく、19GBのモデルはロードしきれず
@@ -112,13 +113,14 @@ model_list枠を追加するだけでOpenWebUIのドロップダウンに出て�
 GPU使用率は0%(計算ではなくディスクI/O待ちで完全に詰まっている状態)で、**1文の簡単な質問ですら
 19分近く待っても応答が返らず**、途中で強制終了した。`qwen2.5:32b`は`ollama rm`で削除済み。
 
-このハードウェア(RAM 14GB/VRAM 4GB)では、Q4で約14〜15GB以下(現状の`gpt-oss:20b`が実質上限)
-までが現実的な上限と判断する。30B〜40B級(`qwen2.5:32b`/`qwen3:32b`/`deepseek-r1:32b`/`yi:34b`/
-`command-r:35b`はいずれもQ4で18.7〜20.2GB)は、たとえ「遅くてもいい」という前提でも
-スワップ起因で実用時間内(数十分単位でも)に収まらない可能性が高く、システムRAMを
-大幅に増設しない限り再検証しないこと。
+一方、`gemma3:27b`(Q4で約17GB)は同様にswapへ大きくあふれるものの**約4分で応答が完了する**
+ことを確認できた(上記表参照)。つまり境界線は「パラメータ数」ではなく**Q4ファイルサイズが
+17GB程度までか、19GB以上か**にありそうだと判明した。19GB以上(`qwen2.5:32b`/`qwen3:32b`/
+`deepseek-r1:32b`/`yi:34b`/`command-r:35b`はいずれもQ4で18.7〜20.2GB)は「遅くてもいい」という
+前提でも実用時間内(数十分単位でも)に収まらない可能性が高く、システムRAMを大幅に増設しない
+限り再検証しないこと。17GB前後(`gemma3:27b`程度)までなら「5分程度待てる」用途として現実的。
 
-`ollama-thirdwave-qwen2.5:7b`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に
+`Qwen2.5:7B-ollama-thirdwave`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に
 stripし、日本語強制のsystem messageを挿入する(`strip_tools_ollama_gpu.py`の
 `TARGET_MODELS`に追加済み)。fallbackも同じパターンで`gemini-2.5-flash-vertex`。
 
@@ -143,25 +145,25 @@ Geminiへ静かにフォールバックし続け、実際にはローカルモ�
 
 ## フォールバックの仕組み
 
-`ollama-thirdwave-qwen2.5:7b`はdeepseek-chatと全く同じパターンで組んである:
+`Qwen2.5:7B-ollama-thirdwave`はdeepseek-chatと全く同じパターンで組んである:
 ラップトップがWindows起動中/シャットダウン中で`GPU_NODE_OLLAMA_URL`に到達できない場合、
 litellmの`request_timeout: 30`・`num_retries: 1`設定によって短時間で失敗を検知し、
 自動で`gemini-2.5-flash-vertex`にフォールバックする(呼び出し側は気にしなくてよい)。
 
 執事bot(`server/.env`の`BUTLER_LLM_MODEL`)や手動実行(`ask.py`相当)で明示的に
-`ollama-thirdwave-qwen2.5:7b`を指定した場合にこのフォールバックが効く。
+`Qwen2.5:7B-ollama-thirdwave`を指定した場合にこのフォールバックが効く。
 
 ## tools付きリクエストの扱い(既知の制約)
 
 qwen2.5:7b(量子化7B級)はOpenAI形式の`tools`/`functions`パラメータを渡されると、
 実際には無関係なツールのJSONスキーマをそのまま出力してしまう不具合がある
 (OpenWebUI・litellm自体のバグではなく、モデルの tool-calling 処理が弱いため)。
-これを回避するため、`litellm/strip_tools_ollama_gpu.py`のcallbackで`ollama-thirdwave-qwen2.5:7b`宛の
+これを回避するため、`litellm/strip_tools_ollama_gpu.py`のcallbackで`Qwen2.5:7B-ollama-thirdwave`宛の
 リクエストから`tools`/`tool_choice`/`functions`/`function_call`を機械的に除去している
 (`config.yaml`の`litellm_settings.callbacks`で登録)。tool呼び出しが必要な用途では
-`ollama-thirdwave-qwen2.5:7b`ではなくdeepseek-chat/geminiを使うこと。
+`Qwen2.5:7B-ollama-thirdwave`ではなくdeepseek-chat/geminiを使うこと。
 
-同じcallbackで、`ollama-thirdwave-qwen2.5:7b`宛リクエストの先頭に「必ず日本語で答える」旨のsystem
+同じcallbackで、`Qwen2.5:7B-ollama-thirdwave`宛リクエストの先頭に「必ず日本語で答える」旨のsystem
 messageも強制挿入している(qwenは中国語混在癖があるため、日本語指示だけでは
 弱く、中国語での応答を明示的に禁止する強めの文言にしてある)。
 
@@ -186,12 +188,12 @@ Gemini(Vertex AI)は`tools=[{"googleSearch": {}}]`(Grounding with Google Search)
   `external_web_search_api_key=$SEARCH_BRIDGE_TOKEN`
 
 この方式は**モデル自身のtool-calling判断に依存しない**(OpenWebUIがユーザー操作で
-検索を実行し、結果を文脈として注入するだけ)。そのため`ollama-thirdwave-qwen2.5:7b`のような
+検索を実行し、結果を文脈として注入するだけ)。そのため`Qwen2.5:7B-ollama-thirdwave`のような
 tool-callingが弱いモデルでも安全にWeb検索が使える。トークンは`server/.env`の
 `SEARCH_BRIDGE_TOKEN`(git管理外)。
 
 **task-agent/karakeep/OpenWebUIの`OLLAMA_BASE_URL`は意図的に変更していない** —
-既存の常時稼働CPU Ollamaコンテナ(`ollama`)をそのまま安全網として残し、`ollama-thirdwave-qwen2.5:7b`は
+既存の常時稼働CPU Ollamaコンテナ(`ollama`)をそのまま安全網として残し、`Qwen2.5:7B-ollama-thirdwave`は
 litellm経由でのみ使う「追加の高性能オプション」という位置づけにしている。dual bootで
 ラップトップがLinuxを起動していない時間帯があるため、夜間バッチ(task-agentのタイマー等)
 が直接GPUノードに依存すると起動していない時に失敗してしまうのを避けるため。

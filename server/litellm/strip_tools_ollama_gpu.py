@@ -1,10 +1,10 @@
 """
 GPU推論ノード(RTX3050Tiラップトップ)上の「回答専用」モデル群
-(ollama-thirdwave-qwen2.5:7b, ollama-thirdwave-qwen3:14b, ollama-thirdwave-qwen3:8b,
-ollama-thirdwave-qwen2.5-coder:14b, ollama-thirdwave-gpt-oss:20b,
-ollama-thirdwave-qwen2.5:3b。model_nameの命名は
-"ollama-thirdwave-<モデル名>:<パラメータ数>b"で統一)向けのlitellm pre-call hook。
-tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象外
+(Qwen2.5:7B-ollama-thirdwave, Qwen3:14B-ollama-thirdwave, Qwen3:8B-ollama-thirdwave,
+Qwen2.5-Coder:14B-ollama-thirdwave, GPT-OSS:20B-ollama-thirdwave,
+Qwen2.5:3B-ollama-thirdwave, Gemma3:27B-ollama-thirdwave。model_nameの命名は
+"<モデル名>:<パラメータ数>B-ollama-thirdwave"で統一)向けのlitellm pre-call hook。
+tool-calling専用の`Llama3-Groq-Tool-Use:8B-ollama-thirdwave`はこの対象外
 (TARGET_MODELSに含めない。toolsが必要な役目なのでstripしてはいけない)。
 
 1. tools/functions付きリクエストを渡されると、実際には無関係なツールのJSON
@@ -17,7 +17,7 @@ tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象�
 2. qwen系は多言語混在(英語で聞かれた単語を中国語で答える等)しがちなため、
    日本語で答えるよう指示するsystem messageを先頭に強制的に挿入する。
 
-3. qwen3系(ollama-thirdwave-qwen3:14b/-qwen3:8b)は既定でthinking(<think>ブロックでの
+3. qwen3系(Qwen3:14B-ollama-thirdwave/Qwen3:8B-ollama-thirdwave)は既定でthinking(<think>ブロックでの
    長い思考過程)が有効で、簡単な質問でも1〜2分以上かかることをollama直叩き
    (`/api/chat`に`"think": false`)で実測・改善確認済み。ここでは呼び出し側が明示的に
    "think"を指定していない場合のみthink:falseを補うようにしているが、litellmがこの
@@ -31,12 +31,19 @@ tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象�
    なお`qwen3:4b`はthink:falseを送っても思考モードが無効化されないことを実測で確認した
    (4Bだけの個体差か不明)ため採用を見送っている。THINKING_MODELSに追加しないこと。
 
-4. `gpt-oss:20b`(ollama-thirdwave-gpt-oss:20b)は上記qwen3の`think`とは別の推論制御
+4. `gpt-oss:20b`(GPT-OSS:20B-ollama-thirdwave)は上記qwen3の`think`とは別の推論制御
    方式(reasoning effort)を持つが、この変更時点でON/OFF切替方法は未確認・未使用。
    常に推論過程を経るため簡単な質問でも約75秒かかる(実測)。THINKING_MODELSには
    含めていない(thinkキーを送っても意味を持たない可能性が高いため)。
 
-5. OpenWebUIで「回答が途中で止まる」不具合の原因判明(2026-08-02〜03)。Ollamaは
+5a. `gemma3:27b`(Gemma3:27B-ollama-thirdwave)は「5分程度まで待てる」との要望で
+   追加(2026-08-03)。Q4で約17GBあり、このラップトップの実RAM(14GB)+VRAM(4GB)を
+   超えるためswapに大きくあふれる(実測でswap使用量2.0GB→3.7GBまで増加、高止まり)が、
+   前段で不採用にした32B級(19GB超、19分待っても応答なしで強制終了)とは違い、
+   実測約4分(234秒、内訳: ロード32秒+生成182秒)で応答が完了することを確認できた。
+   thinkingモードは持たないため通常のqwen系と同様にTARGET_MODELSに含めるのみで良い。
+
+5b. OpenWebUIで「回答が途中で止まる」不具合の原因判明(2026-08-02〜03)。Ollamaは
    クライアントが明示しない限り`num_ctx`(コンテキスト長)の既定値4096で動作する
    (モデル自体はqwen3で40960等、実際にはもっと長いコンテキストに対応しているのに、
    ollama実行時は4096に切り詰められていた。`ollama ps`のcontext_lengthで実測確認)。
@@ -52,18 +59,19 @@ tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象�
 from litellm.integrations.custom_logger import CustomLogger
 
 TARGET_MODELS = {
-    "ollama-thirdwave-qwen2.5:7b",
-    "ollama-thirdwave-qwen3:14b",
-    "ollama-thirdwave-qwen3:8b",
-    "ollama-thirdwave-qwen2.5-coder:14b",
-    "ollama-thirdwave-gpt-oss:20b",
-    "ollama-thirdwave-qwen2.5:3b",
+    "Qwen2.5:7B-ollama-thirdwave",
+    "Qwen3:14B-ollama-thirdwave",
+    "Qwen3:8B-ollama-thirdwave",
+    "Qwen2.5-Coder:14B-ollama-thirdwave",
+    "GPT-OSS:20B-ollama-thirdwave",
+    "Qwen2.5:3B-ollama-thirdwave",
+    "Gemma3:27B-ollama-thirdwave",
 }
 # num_ctx引き上げの対象は、tools剥ぎ取りの対象(TARGET_MODELS)に
 # tool-calling専用モデルも加えた全GPU推論ノードモデル。
-ALL_OLLAMA_GPU_MODELS = TARGET_MODELS | {"ollama-thirdwave-llama3-groq-tool-use:8b"}
+ALL_OLLAMA_GPU_MODELS = TARGET_MODELS | {"Llama3-Groq-Tool-Use:8B-ollama-thirdwave"}
 DEFAULT_NUM_CTX = 8192
-THINKING_MODELS = {"ollama-thirdwave-qwen3:14b", "ollama-thirdwave-qwen3:8b"}
+THINKING_MODELS = {"Qwen3:14B-ollama-thirdwave", "Qwen3:8B-ollama-thirdwave"}
 STRIP_KEYS = ("tools", "tool_choice", "functions", "function_call")
 JAPANESE_SYSTEM_MESSAGE = {
     "role": "system",

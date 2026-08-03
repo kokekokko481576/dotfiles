@@ -10,7 +10,7 @@ OpenWebUIはWeb Search機能で外部エンジンとして使うと、以下の�
 (GOOGLE_CSE_API_KEY/GOOGLE_CSE_ID)はプロジェクト側で403のまま解消していないため
 使わず、既に動作実績のあるGemini grounding経路を使い回す。詳細: web_tools.py参照。
 
-qwen2.5:7b(ollama-thirdwave-qwen2.5:7b)はtool-calling自体が弱く自律的な検索判断はさせていない
+qwen2.5:7b(Qwen2.5:7B-ollama-thirdwave)はtool-calling自体が弱く自律的な検索判断はさせていない
 (litellm/strip_tools_ollama_gpu.pyでtools系パラメータを常時除去)。この代わりに
 OpenWebUIのWeb Search機能(ユーザーがメッセージ入力欄でトグルする方式。モデルの
 tool-calling能力に依存せず、検索結果を素の文脈として注入する)経由でどのモデルにも
