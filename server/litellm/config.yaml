@@ -27,16 +27,17 @@ model_list:
   # deepseekと同じパターンでGeminiへ自動的に逃げる(呼び出し側は壊れない)。
   # モデル名はsetup_gpu_node.shの既定(qwen2.5:7b)と合わせること。変える場合は
   # 両方書き換える。
-  # model_nameの命名は "ollama-thirdwave-<モデル名>:<パラメータ数>b" で統一
-  # (2026-08-01、OpenWebUIのドロップダウンで見分けやすくするため)。
-  - model_name: "ollama-thirdwave-qwen2.5:7b"
+  # model_nameの命名は "<モデル名>:<パラメータ数>B-ollama-thirdwave" で統一
+  # (2026-08-01導入、のちに接頭辞→接尾辞方式へ変更。OpenWebUIのドロップダウンで
+  # モデル名が先頭に来て見分けやすくするため)。
+  - model_name: "Qwen2.5:7B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/qwen2.5:7b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
   # 同じGPU推論ノード上の別モデル枠。tool-calling専用ファインチューン(plan/19参照)。
   # 他のqwen系モデルとは別名にすることで、strip_tools_ollama_gpu.pyのtools剥ぎ取り
   # hook(TARGET_MODELS)の対象外になり、toolsがそのまま届く。
-  - model_name: "ollama-thirdwave-llama3-groq-tool-use:8b"
+  - model_name: "Llama3-Groq-Tool-Use:8B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/llama3-groq-tool-use:8b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
@@ -44,7 +45,7 @@ model_list:
   # 汎用モデル。工学・制御系の質問や雑談向け。Q4で約9GB、4GB VRAMなので大部分が
   # CPUオフロードになり、qwen2.5:7bよりさらに応答が遅い(思考モードON時は数分)。
   # timeoutは下記「timeoutに関する注意」参照(実測約50秒のため既定30秒を上書き)。
-  - model_name: "ollama-thirdwave-qwen3:14b"
+  - model_name: "Qwen3:14B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/qwen3:14b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
@@ -53,14 +54,14 @@ model_list:
   # 同じqwen3系で回答の質は維持しつつ、Q4で約6GB・CPU/GPU分散54%/46%(14bは74%/26%)と
   # GPUに乗る比率が高く、think:false込みで簡単な質問13秒台・やや複雑な質問でも20秒台と
   # 大幅に高速(14bはthink:false込みでも約50秒)。OpenWebUIでの日常使いはこちらを既定候補に。
-  - model_name: "ollama-thirdwave-qwen3:8b"
+  - model_name: "Qwen3:8B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/qwen3:8b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
       timeout: 60
   # 個人開発・このサーバー自体の設定(docker-compose/yaml等)相談向けのコード特化モデル。
   # 同じくQ4で約9GB、応答は数十秒〜(実測: ロード込み約53秒)。
-  - model_name: "ollama-thirdwave-qwen2.5-coder:14b"
+  - model_name: "Qwen2.5-Coder:14B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/qwen2.5-coder:14b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
@@ -70,7 +71,7 @@ model_list:
   # 常に内部で推論過程(reasoningフィールド、qwen3のthinkとは別の仕組みでON/OFF切替は
   # 未確認)を経るため、簡単な質問でも実測約75秒(ロード24秒+生成27秒)かかる。
   # 回答自体の質・構成は良好(推論過程と最終回答が構造化されて分離されている)。
-  - model_name: "ollama-thirdwave-gpt-oss:20b"
+  - model_name: "GPT-OSS:20B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/gpt-oss:20b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
@@ -79,7 +80,7 @@ model_list:
   # 送っても思考モードが無効化されず簡単な質問でも15秒以上かかったため不採用
   # (thinking機能を持たない旧世代のqwen2.5系に変更)。Q4で約2.2GBと小さく、
   # 4GB VRAMに100%乗り切る。実測: 「1+1は?」相当の質問がロード込み4.5秒。
-  - model_name: "ollama-thirdwave-qwen2.5:3b"
+  - model_name: "Qwen2.5:3B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/qwen2.5:3b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
@@ -87,7 +88,7 @@ model_list:
   # 30B〜40B級(19GB超)はswapで完全に破綻して不採用にした(guide/22参照)が、
   # gemma3:27b(Q4で約17GB)はswapに大きくあふれつつも実測約4分(234秒)で応答完了する
   # ことを確認したため採用。timeoutは実測+余裕を見て300秒。
-  - model_name: "ollama-thirdwave-gemma3:27b"
+  - model_name: "Gemma3:27B-ollama-thirdwave"
     litellm_params:
       model: ollama_chat/gemma3:27b
       api_base: os.environ/GPU_NODE_OLLAMA_URL
@@ -95,11 +96,13 @@ model_list:
 
 litellm_settings:
   drop_params: true
-  # 回答専用のモデル群(ollama-thirdwave-qwen2.5:7b/-qwen3:14b/-qwen3:8b/
-  # -qwen2.5-coder:14b/-gpt-oss:20b/-qwen2.5:3b/-gemma3:27b)はtools/functions付き
-  # リクエストを渡すと無関係なツールのJSONスキーマをそのまま出力してしまう不具合が
-  # あるため、これらのモデル宛のリクエストからtools系パラメータを機械的に取り除く
-  # (llama3-groq-tool-use:8bは対象外)。詳細はstrip_tools_ollama_gpu.py参照。
+  # 回答専用のモデル群(Qwen2.5:7B-ollama-thirdwave/Qwen3:14B-ollama-thirdwave/
+  # Qwen3:8B-ollama-thirdwave/Qwen2.5-Coder:14B-ollama-thirdwave/
+  # GPT-OSS:20B-ollama-thirdwave/Qwen2.5:3B-ollama-thirdwave/
+  # Gemma3:27B-ollama-thirdwave)はtools/functions付きリクエストを渡すと無関係な
+  # ツールのJSONスキーマをそのまま出力してしまう不具合があるため、これらのモデル宛の
+  # リクエストからtools系パラメータを機械的に取り除く(Llama3-Groq-Tool-Use:8B-ollama-thirdwave
+  # は対象外)。詳細はstrip_tools_ollama_gpu.py参照。
   callbacks: ["strip_tools_ollama_gpu.strip_tools_instance"]
   # 429などで延々リトライして呼び出し側がタイムアウトするのを防ぐ。
   # 1回だけリトライして、ダメなら下のfallbacksへ即移る。
@@ -121,11 +124,11 @@ litellm_settings:
     - gemini-2.5-flash-vertex: ["gemini-2.5-pro-vertex"]
     - deepseek-chat: ["gemini-2.5-flash-vertex"]
     - deepseek-reasoner: ["gemini-2.5-pro-vertex"]
-    - "ollama-thirdwave-qwen2.5:7b": ["gemini-2.5-flash-vertex"]
-    - "ollama-thirdwave-llama3-groq-tool-use:8b": ["gemini-2.5-flash-vertex"]
-    - "ollama-thirdwave-qwen3:14b": ["gemini-2.5-flash-vertex"]
-    - "ollama-thirdwave-qwen3:8b": ["gemini-2.5-flash-vertex"]
-    - "ollama-thirdwave-qwen2.5-coder:14b": ["gemini-2.5-flash-vertex"]
-    - "ollama-thirdwave-gpt-oss:20b": ["gemini-2.5-flash-vertex"]
-    - "ollama-thirdwave-qwen2.5:3b": ["gemini-2.5-flash-vertex"]
-    - "ollama-thirdwave-gemma3:27b": ["gemini-2.5-flash-vertex"]
+    - "Qwen2.5:7B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]
+    - "Llama3-Groq-Tool-Use:8B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]
+    - "Qwen3:14B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]
+    - "Qwen3:8B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]
+    - "Qwen2.5-Coder:14B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]
+    - "GPT-OSS:20B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]
+    - "Qwen2.5:3B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]
+    - "Gemma3:27B-ollama-thirdwave": ["gemini-2.5-flash-vertex"]

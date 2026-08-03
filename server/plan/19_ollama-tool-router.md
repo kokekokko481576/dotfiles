@@ -3,10 +3,10 @@
 ## 背景・動機
 
 API課金(Gemini/DeepSeek)を減らしたい。GPU推論ノード(RTX3050Ti、
-`guide/22_GPU推論ノード設定.md`)は導入済みで`ollama-thirdwave-qwen2.5:7b`(qwen2.5:7b)が
+`guide/22_GPU推論ノード設定.md`)は導入済みで`Qwen2.5:7B-ollama-thirdwave`(qwen2.5:7b)が
 litellm経由で使えるようになったが、qwen2.5:7bはtool-calling(関数呼び出し)の
 判断が弱く、無関係な質問に架空のツールを呼ぼうとする不具合が実際に発生した
-(`server/litellm/strip_tools_ollama_gpu.py`で`ollama-thirdwave-qwen2.5:7b`宛のtools系パラメータを
+(`server/litellm/strip_tools_ollama_gpu.py`で`Qwen2.5:7B-ollama-thirdwave`宛のtools系パラメータを
 機械的に剥ぎ取ることで応急処置済み)。
 
 執事Discord bot(`ai/src/bot.py`)は`run_shell`/`create_task`/`create_calendar_event`/
@@ -51,7 +51,7 @@ tool-callingを剥ぎ取ったqwenでは執事botの代替にならない。
 - ループの各ターンで、モデルにtools付きでリクエストする部分は`llama3-groq-tool-use:8b`
   を使う(tool呼び出しの要否判断・実行はこちらが担当)
 - モデルがtool_callsを返さなくなった(=会話を締めくくる最終応答を生成する)
-  最後のターンだけ、`qwen2.5:7b`(tools無し、日本語強制のollama-thirdwave-qwen2.5:7b)に
+  最後のターンだけ、`qwen2.5:7b`(tools無し、日本語強制のQwen2.5:7B-ollama-thirdwave)に
   同じ会話履歴を渡して自然な日本語の最終回答を生成させ、それを執事botの
   返答として採用する
 
@@ -101,8 +101,8 @@ OpenWebUIからも使えるようになる利点はあるが、`run_shell`等の
 1. ✅ (本人・ラップトップ側) `ollama pull llama3-groq-tool-use:8b`を実行し、`ollama ps`で
    実際のCPU/GPU分散・ロード時間を確認した(2026-08-01。50%/50% CPU/GPU、qwen2.5:7bと
    同程度)
-2. ✅ litellmに`ollama-thirdwave-llama3-groq-tool-use:8b`モデル枠を追加した(`litellm/config.yaml`、qwenの
-   `ollama-thirdwave-qwen2.5:7b`とは別枠。こちらはtoolsをstripしない。fallbackはgemini-2.5-flash-vertex)
+2. ✅ litellmに`Llama3-Groq-Tool-Use:8B-ollama-thirdwave`モデル枠を追加した(`litellm/config.yaml`、qwenの
+   `Qwen2.5:7B-ollama-thirdwave`とは別枠。こちらはtoolsをstripしない。fallbackはgemini-2.5-flash-vertex)
 3. ✅ 執事bot本番のtoolsスキーマ相当のテストケースで、tool要否判断の精度を検証した
    (上記「1段目モデルのtool判断精度の実地検証」参照。本番相当system promptで12/12)
 4. ✅ `bot.py`に案Aのモデル切り替えロジックを実装した(`run_agent_turn`。新環境変数
@@ -111,7 +111,7 @@ OpenWebUIからも使えるようになる利点はあるが、`run_shell`等の
 5. **未着手(本番デプロイ・運用判断)**: ここから先はサーバー(kokko-server-pavilion)側の
    作業になる。
    - このリポジトリの変更をcommit・push → サーバー側で`git pull`
-   - サーバーの`server/.env`に`BUTLER_TOOL_LLM_MODEL=ollama-thirdwave-llama3-groq-tool-use:8b`を設定
+   - サーバーの`server/.env`に`BUTLER_TOOL_LLM_MODEL=Llama3-Groq-Tool-Use:8B-ollama-thirdwave`を設定
    - `docker compose up -d litellm butler-bot`で反映
    - 実際にDiscordで数日運用し、体感速度・精度・API費用削減効果を確認してから
      この設定を既定にするか判断(既定はまだ無効のままなので、上記を設定しない限り
@@ -133,7 +133,7 @@ OpenWebUIからも使えるようになる利点はあるが、`run_shell`等の
 雑談のたびに承認リアクションを求められかねない状態だった。
 
 **原因判明: litellmの`model:`プレフィックスが間違っていた。**
-`litellm/config.yaml`で`ollama-thirdwave-llama3-groq-tool-use:8b`の実体を
+`litellm/config.yaml`で`Llama3-Groq-Tool-Use:8B-ollama-thirdwave`の実体を
 `model: ollama/llama3-groq-tool-use:8b`(`ollama/`プレフィックス)にしていたが、
 litellmには`ollama/`(素朴な補完API相当)と`ollama_chat/`(Ollamaのネイティブ
 `/api/chat`、tool-calling完全対応)という2つの別プロバイダがあり、**`ollama/`の方は
@@ -148,7 +148,7 @@ tools引き渡し・tool_calls解析が正しく機能せず**、以下のいず
 雑談には何もツールを呼ばず、明確な要求(ファイル一覧等)には正しく`tool_calls`を
 返した。これで原因がlitellmの`ollama/`プロバイダ側にあると確定。
 
-**修正**: `litellm/config.yaml`の`ollama-thirdwave-llama3-groq-tool-use:8b`を
+**修正**: `litellm/config.yaml`の`Llama3-Groq-Tool-Use:8B-ollama-thirdwave`を
 `model: ollama_chat/llama3-groq-tool-use:8b`に変更(サーバー側で適用・再起動・
 再検証済み)。これで「無関係な雑談でrun_shellを誤爆する」という最も危険な症状は
 再現しなくなった。
@@ -190,7 +190,7 @@ greedy(最も確率の高い)選択肢になっており、temperatureを下げ�
 
 - Ollama系モデルをlitellm経由でtool-calling目的に使う場合は**必ず`ollama_chat/`
   プレフィックスを使うこと**(`ollama/`はtool-calling用途では非推奨、素の補完用)。
-  qwen系(`ollama-thirdwave-qwen2.5:7b`等)は元々tools無効化(strip)しているため
+  qwen系(`Qwen2.5:7B-ollama-thirdwave`等)は元々tools無効化(strip)しているため
   影響は無いが、tool-callingを使わせるモデルを今後追加する際は必ず`ollama_chat/`にする。
 - モデルの信頼性検証は、簡易テストケースだけでなく**本番と全く同じsystem prompt・
   tools定義・呼び出し経路(litellm込み)**で行わないと、見かけ上良好でも本番で
@@ -238,15 +238,16 @@ tool判断の各ターンだけこの短いpromptを使うようにした。最�
 ### OpenWebUI: qwen3の中間サイズを追加
 
 qwen3:14bは「回答の質は良いが遅すぎる」との評価だったため、同じqwen3系で`qwen3:8b`を
-追加した(`ollama-thirdwave-qwen3:8b`)。Q4で約6GB、CPU/GPU分散54%/46%(14bは74%/26%)。
+追加した(`Qwen3:8B-ollama-thirdwave`)。Q4で約6GB、CPU/GPU分散54%/46%(14bは74%/26%)。
 `think:false`込みで簡単な質問13秒台、やや複雑な質問(倒立振子の制御理論など)でも
 20秒台まで短縮でき、回答品質はqwen3:14bと同系統を維持。OpenWebUIでの日常使いは
 こちらを既定候補とする(詳細: `guide/22`)。
 
 ### その他の修正
 
-- `litellm/config.yaml`の回答専用qwen系モデル(`ollama-thirdwave-qwen2.5:7b`/`-qwen3:14b`/
-  `-qwen3:8b`/`-qwen2.5-coder:14b`)もすべて`ollama/`→`ollama_chat/`プレフィックスに統一
+- `litellm/config.yaml`の回答専用qwen系モデル(`Qwen2.5:7B-ollama-thirdwave`/
+  `Qwen3:14B-ollama-thirdwave`/`Qwen3:8B-ollama-thirdwave`/`Qwen2.5-Coder:14B-ollama-thirdwave`)
+  もすべて`ollama/`→`ollama_chat/`プレフィックスに統一
   (サーバー側で判明した`ollama/`の不具合はtool-calling以外にも影響する可能性があり、
   `think:false`のようなカスタムパラメータ転送にも関わる可能性があるため予防的に変更。
   この変更自体の効果は個別に未検証)。
@@ -258,4 +259,4 @@ qwen3:14bは「回答の質は良いが遅すぎる」との評価だったた�
   descriptionをより明確に書き直す、(2) `hermes3:8b`への差し替え、のいずれかを検討
 - `think:false`が`ollama_chat/`経由で実際にqwen3系へ届いているかは未検証のまま
   (`ollama/`→`ollama_chat/`変更で改善している可能性はあるが未確認)。デプロイ後に
-  OpenWebUIで`ollama-thirdwave-qwen3:8b`に軽い質問をして速やかに(15秒前後)返るか確認すること
+  OpenWebUIで`Qwen3:8B-ollama-thirdwave`に軽い質問をして速やかに(15秒前後)返るか確認すること

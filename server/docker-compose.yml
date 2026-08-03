@@ -187,7 +187,7 @@ services:
     environment:
       # ローカルLLM（同一サーバー上のOllama、CPU推論）
       - OLLAMA_BASE_URL=http://ollama:11434
-      # litellm中継(Vertex Gemini/DeepSeek/ollama-thirdwave-*)経由でのみ接続する。
+      # litellm中継(Vertex Gemini/DeepSeek/*-ollama-thirdwave)経由でのみ接続する。
       # 2026-08-01: Gemini直結接続(generativelanguage.googleapis.com、GEMINI_API_KEY)は
       # AI Studioクレジット枯渇でVertex移行済みかつAPI課金節約のため廃止し、
       # litellm接続1本化。litellm側のgemini-2.5-*-vertexモデル自体はsearch-bridgeの
@@ -240,7 +240,7 @@ services:
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
       # DeepSeek(config.yamlのdeepseek-*モデル用)。未設定なら空で、呼ばれてもfallbackでGeminiへ
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
-      # GPU推論ノード(RTX3050Ti dual bootラップトップ、config.yamlのollama-thirdwave-*用)。
+      # GPU推論ノード(RTX3050Ti dual bootラップトップ、config.yamlの*-ollama-thirdwave用)。
       # 未設定/未起動時は空文字列でapi_base解決に失敗するだけなので、fallbackでGeminiへ
       # (guide/22_GPU推論ノード設定.md参照)
       - GPU_NODE_OLLAMA_URL=${GPU_NODE_OLLAMA_URL:-}
@@ -313,7 +313,7 @@ services:
       # 二段構成(plan/19)。tool判断だけをこのモデルに担当させ、最終回答はLLM_MODELが
       # 生成し直す。未設定ならLLM_MODEL一本の従来動作(既定は無効)。
       - TOOL_LLM_MODEL=${BUTLER_TOOL_LLM_MODEL:-}
-      # 日記だけは文章力を優先したいので別モデル指定可能(例: ollama-thirdwave-qwen3:8b)。
+      # 日記だけは文章力を優先したいので別モデル指定可能(例: Qwen3:8B-ollama-thirdwave)。
       # 未設定ならLLM_MODELをそのまま使う。
       - DIARY_LLM_MODEL=${BUTLER_DIARY_LLM_MODEL:-}
       # 送る会話履歴の上限メッセージ数(読み過ぎ抑制)。未設定なら bot.py の既定
@@ -330,7 +330,7 @@ services:
   # search-bridge — OpenWebUIの「External Web Search」エンジン用ブリッジ。
   # 内部でVertex AI Geminiの「Grounding with Google Search」(web_tools.py、
   # butler-botと同じ仕組み)を叩き、OpenWebUIが期待する[{link,title,snippet}]形式で
-  # 返す。これによりollama-thirdwave-*含め全モデルがWeb Search(ユーザーのトグルで動く、
+  # 返す。これにより*-ollama-thirdwave含め全モデルがWeb Search(ユーザーのトグルで動く、
   # モデルのtool-calling能力に依存しない方式)を使えるようになる。
   # OpenWebUI側の設定(Admin > Settings > Web Search)は
   # guide/22_GPU推論ノード設定.md参照。butler-botと違いAPIキー不要のためprofile化しない。
@@ -416,7 +416,7 @@ services:
       # 許容範囲という判断)。呼び出し失敗時は引き続き3B CPUモデルへ自動フォールバック。
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
       - LITELLM_BASE_URL=${LITELLM_BASE_URL:-http://litellm:4000/v1}
-      - LLM_MODEL=${WANI_LLM_MODEL:-ollama-thirdwave-gpt-oss:20b}
+      - LLM_MODEL=${WANI_LLM_MODEL:-GPT-OSS:20B-ollama-thirdwave}
       - JUDGE_LLM_TIMEOUT=${JUDGE_LLM_TIMEOUT:-200}
     volumes:
       - /mnt/data/ai/task-agent:/app/data
@@ -478,7 +478,7 @@ services:
       # という判断(2026-08-02)。未設定ならllm_clientがOllama(3B)にフォールバックする
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
       - LITELLM_BASE_URL=${LITELLM_BASE_URL:-http://litellm:4000/v1}
-      - LLM_MODEL=${WANI_LLM_MODEL:-ollama-thirdwave-gpt-oss:20b}
+      - LLM_MODEL=${WANI_LLM_MODEL:-GPT-OSS:20B-ollama-thirdwave}
       - JUDGE_LLM_TIMEOUT=${JUDGE_LLM_TIMEOUT:-200}
       # 今日の固定予定を取得して空き時間に時間割を組むため(butler-botと同じWebhook)
       - N8N_TODAY_SCHEDULE_URL=${N8N_TODAY_SCHEDULE_URL:-http://n8n:5678/webhook/today-schedule}
@@ -520,7 +520,7 @@ services:
       # 蒸留もgpt-oss:20b優先(2026-08-02、未設定ならOllama 3Bフォールバック)
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
       - LITELLM_BASE_URL=${LITELLM_BASE_URL:-http://litellm:4000/v1}
-      - LLM_MODEL=${WANI_LLM_MODEL:-ollama-thirdwave-gpt-oss:20b}
+      - LLM_MODEL=${WANI_LLM_MODEL:-GPT-OSS:20B-ollama-thirdwave}
       - JUDGE_LLM_TIMEOUT=${JUDGE_LLM_TIMEOUT:-200}
     volumes:
       - ./context/profile.md:/app/profile.md:ro

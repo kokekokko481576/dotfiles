@@ -25,8 +25,8 @@ Python 3.14向けのwheelが無いバージョンが混ざっており、素の`
   - `LITELLM_MASTER_KEY`は環境変数で既に渡されていればそれを使い、無ければ
     `~/dotfiles/server/.env`から読む(母艦以外のデバイスでdotfiles一式が無い場合は、
     シェルの起動ファイル等で`export LITELLM_MASTER_KEY=...`しておく)
-  - 既定モデルは`openai/ollama-thirdwave-qwen2.5-coder:14b`(`AIDER_MODEL`環境変数で
-    上書き可能。例: `AIDER_MODEL=ollama-thirdwave-qwen3:14b aider ...`)
+  - 既定モデルは`openai/Qwen2.5-Coder:14B-ollama-thirdwave`(`AIDER_MODEL`環境変数で
+    上書き可能。例: `AIDER_MODEL=Qwen3:14B-ollama-thirdwave aider ...`)
   - カレントディレクトリを`/workspace`としてマウント(そのディレクトリのgitリポジトリを
     編集する想定)
   - `~/dotfiles/git/.gitconfig`(無ければ`~/.gitconfig`)を`/root/.gitconfig-host`として

@@ -132,7 +132,7 @@ Uptime Kuma導入の調査中に発覚。原因は`/var/cache/samba`・`/var/lib
 | 提案 | 内容 | 優先度 |
 |-----|------|------|
 | Wake-on-LAN | 現サーバーからGPU推論ノードへWoLパケットを送り，Ollama利用時に自動起動できるようにする | 却下（2026-07-27。この機体はACアダプタの供給を上回る負荷が続くとバッテリーが減る電源事情があり，遠隔での電源ON/OFF自動化は追加の負荷・事故要因になるため見送り。アイドル〜軽負荷なら繋ぎっぱなしで問題ないため，普段からLinux側を起動しておく運用で代替。詳細: guide/22） |
-| ヘルスチェック連携 | Butler BotがOllamaエンドポイントの疎通を確認し，GPU推論ノード停止中はGemini APIへ自動フォールバックする処理を実装 | ~~P1~~ 完了（2026-07-27。専用のヘルスチェックコードは書かず，litellmの`ollama-thirdwave-qwen2.5:7b`モデルに`fallbacks: [gemini-2.5-flash-vertex]`を設定し，`num_retries: 1`/`request_timeout: 30`で短時間に自動切替する構成にした。deepseek-chatと同じ実証済みパターンの再利用） |
+| ヘルスチェック連携 | Butler BotがOllamaエンドポイントの疎通を確認し，GPU推論ノード停止中はGemini APIへ自動フォールバックする処理を実装 | ~~P1~~ 完了（2026-07-27。専用のヘルスチェックコードは書かず，litellmの`Qwen2.5:7B-ollama-thirdwave`モデルに`fallbacks: [gemini-2.5-flash-vertex]`を設定し，`num_retries: 1`/`request_timeout: 30`で短時間に自動切替する構成にした。deepseek-chatと同じ実証済みパターンの再利用） |
 
 ## 7.1 Dockerログローテーション（新規発見・完了、2026-07-05）
 

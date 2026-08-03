@@ -48,5 +48,5 @@ exec docker run $TTY_FLAGS --rm \
   -e OPENAI_API_BASE="$LITELLM_URL" \
   -e OPENAI_API_KEY="$LITELLM_MASTER_KEY" \
   aider-cli \
-  --model "openai/${AIDER_MODEL:-ollama-thirdwave-qwen2.5-coder:14b}" \
+  --model "openai/${AIDER_MODEL:-Qwen2.5-Coder:14B-ollama-thirdwave}" \
   "$@"
