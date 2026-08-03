@@ -108,6 +108,18 @@ model_list枠を追加するだけでOpenWebUIのドロップダウンに出て�
 stripし、日本語強制のsystem messageを挿入する(`strip_tools_ollama_gpu.py`の
 `TARGET_MODELS`に追加済み)。fallbackも同じパターンで`gemini-2.5-flash-vertex`。
 
+**OpenWebUIで回答が途中で止まる不具合の原因と修正(2026-08-02〜03)**: Ollamaはクライアントが
+明示しない限り`num_ctx`(コンテキスト長)を既定値**4096**で動かす。モデル自体はqwen3で40960等
+もっと長いコンテキストに対応しているのに、`ollama ps`のcontext_lengthで実測すると4096に
+切り詰められていた。会話が長くなる/システムプロンプトが長いとこれをすぐ超え、生成が
+途中で打ち切られる(エラーにはならず、finish_reasonが"stop"のまま短く終わる/文の途中で
+切れるため気づきにくい)。litellmのリクエストのトップレベルに`num_ctx`を指定すると
+実際に反映されることを実測確認したため、`strip_tools_ollama_gpu.py`のcallbackで
+GPU推論ノードの全モデル(tool-calling専用のllama3-groq-tool-use:8b含む)に一律`num_ctx: 8192`を
+自動挿入するようにした(呼び出し側が明示していない場合のみ)。4GB VRAMなので上げすぎると
+メモリを圧迫する点に注意。8192でも会話が長くなると不足しうるので、再発するようならさらに
+引き上げること。
+
 **timeoutに関する注意(2026-08-02発見)**: `litellm_settings.request_timeout: 30`は
 全モデル共通の既定値だが、`qwen3:14b`(実測約50秒)・`qwen2.5-coder:14b`(約53秒)・
 `gpt-oss:20b`(約75秒)はこれを超えるため、各model_listエントリの`litellm_params.timeout`

@@ -36,6 +36,16 @@ tool-calling専用の`ollama-thirdwave-llama3-groq-tool-use:8b`はこの対象�
    常に推論過程を経るため簡単な質問でも約75秒かかる(実測)。THINKING_MODELSには
    含めていない(thinkキーを送っても意味を持たない可能性が高いため)。
 
+5. OpenWebUIで「回答が途中で止まる」不具合の原因判明(2026-08-02〜03)。Ollamaは
+   クライアントが明示しない限り`num_ctx`(コンテキスト長)の既定値4096で動作する
+   (モデル自体はqwen3で40960等、実際にはもっと長いコンテキストに対応しているのに、
+   ollama実行時は4096に切り詰められていた。`ollama ps`のcontext_lengthで実測確認)。
+   会話が長くなる/システムプロンプトが長いと4096をすぐ超え、生成が途中で
+   打ち切られる。litellm経由でリクエストのトップレベルに`num_ctx`を指定すると
+   実際に反映されることを実測確認したため、ここで全モデル一律8192に引き上げている
+   (TARGET_MODELS+tool-calling専用のllama3-groq-tool-use:8bも対象。4GB VRAMなので
+   上げすぎるとメモリを圧迫する点に注意。8192でも不足するようならさらに引き上げる)。
+
 詳細: guide/22_GPU推論ノード設定.md
 """
 
@@ -49,6 +59,10 @@ TARGET_MODELS = {
     "ollama-thirdwave-gpt-oss:20b",
     "ollama-thirdwave-qwen2.5:3b",
 }
+# num_ctx引き上げの対象は、tools剥ぎ取りの対象(TARGET_MODELS)に
+# tool-calling専用モデルも加えた全GPU推論ノードモデル。
+ALL_OLLAMA_GPU_MODELS = TARGET_MODELS | {"ollama-thirdwave-llama3-groq-tool-use:8b"}
+DEFAULT_NUM_CTX = 8192
 THINKING_MODELS = {"ollama-thirdwave-qwen3:14b", "ollama-thirdwave-qwen3:8b"}
 STRIP_KEYS = ("tools", "tool_choice", "functions", "function_call")
 JAPANESE_SYSTEM_MESSAGE = {
@@ -66,6 +80,8 @@ JAPANESE_SYSTEM_MESSAGE = {
 class StripToolsForOllamaGpu(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         model = data.get("model")
+        if model in ALL_OLLAMA_GPU_MODELS and "num_ctx" not in data:
+            data["num_ctx"] = DEFAULT_NUM_CTX
         if model in TARGET_MODELS:
             for key in STRIP_KEYS:
                 data.pop(key, None)
