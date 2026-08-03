@@ -472,14 +472,17 @@ services:
       - GITHUB_PROJECT_OWNER_TYPE=${GITHUB_PROJECT_OWNER_TYPE:-user}
       - GITHUB_PROJECT_NUMBER=${GITHUB_PROJECT_NUMBER:-0}
       - GITHUB_STATUS_FIELD_NAME=${GITHUB_STATUS_FIELD_NAME:-Status}
-      # 日次プランの選抜はGPU推論ノードの強いモデル(既定gpt-oss:20b)を主経路にする。
-      # 元々は「3Bは指示追従が弱すぎたため」Geminiを優先していたが、gpt-oss:20bは
-      # 別枠として十分な精度がある。即答不要のバッチジョブなので時間がかかっても良い
-      # という判断(2026-08-02)。未設定ならllm_clientがOllama(3B)にフォールバックする
+      # 日次プランの選抜はGPU推論ノードの強いモデルを主経路にする。夜間4時に生成する
+      # バッチジョブで誰も待っていないため、recommend/distillより一段重いモデルを
+      # 使ってよいという判断(2026-08-03)。
+      # 2026-08-03深夜: Gemma3:27Bを試したが、ウォーム状態・GPUノードが他の処理と
+      # 競合していない状態でも実測で10分以上かかるケースが再現し、本番投入は
+      # 一旦見送り(guide/22参照)。競合の無い時間帯に検証してから再検討する。
+      # 未設定ならllm_clientがOllama(3B)にフォールバックする
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
       - LITELLM_BASE_URL=${LITELLM_BASE_URL:-http://litellm:4000/v1}
-      - LLM_MODEL=${WANI_LLM_MODEL:-GPT-OSS:20B-ollama-thirdwave}
-      - JUDGE_LLM_TIMEOUT=${JUDGE_LLM_TIMEOUT:-200}
+      - LLM_MODEL=${DAILY_PLAN_LLM_MODEL:-GPT-OSS:20B-ollama-thirdwave}
+      - JUDGE_LLM_TIMEOUT=${DAILY_PLAN_LLM_TIMEOUT:-200}
       # 今日の固定予定を取得して空き時間に時間割を組むため(butler-botと同じWebhook)
       - N8N_TODAY_SCHEDULE_URL=${N8N_TODAY_SCHEDULE_URL:-http://n8n:5678/webhook/today-schedule}
       # 未完了ToDoの取得(時間割へ組込み)と、繰り越した自動生成ToDoの削除(毎朝クリア)に使う

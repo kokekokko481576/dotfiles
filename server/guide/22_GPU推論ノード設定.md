@@ -118,7 +118,19 @@ GPU使用率は0%(計算ではなくディスクI/O待ちで完全に詰まっ�
 17GB程度までか、19GB以上か**にありそうだと判明した。19GB以上(`qwen2.5:32b`/`qwen3:32b`/
 `deepseek-r1:32b`/`yi:34b`/`command-r:35b`はいずれもQ4で18.7〜20.2GB)は「遅くてもいい」という
 前提でも実用時間内(数十分単位でも)に収まらない可能性が高く、システムRAMを大幅に増設しない
-限り再検証しないこと。17GB前後(`gemma3:27b`程度)までなら「5分程度待てる」用途として現実的。
+限り再検証しないこと。
+
+**2026-08-03深夜追記: gemma3:27bの234秒という測定値は再現しなかった。** 同夜、
+task-agent-daily-plan(夜間4時実行のバッチジョブ、待ち時間は許容できるという前提)の
+主モデルにgemma3:27bを設定したが、その後改めてウォーム状態(ロード済み)で
+「Reply with just: OK」程度の簡単な質問を投げたところ、**10分待っても応答が返らなかった**
+(litellm経由・Ollama直叩き両方で確認)。ただしこの時本人が同時にOpenWebUI上でも
+gemma3:27bを使っており、GPU推論ノード(1台・単一モデル同時実行が基本)上で
+リクエストが競合していた可能性が高い。競合の無い状態での再検証はできていない。
+安全側に倒し、task-agent-daily-planの既定モデルは一旦`gpt-oss:20b`に戻した
+(`docker-compose.yml`のtask-agent-daily-plan、`DAILY_PLAN_LLM_MODEL`で上書き可)。
+**gemma3:27bをバッチ処理等の本番用途に使う前に、GPU推論ノードが完全にアイドルな
+状態(OpenWebUI等の他の利用が無い時間帯)で再度タイミングを実測すること。**
 
 `Qwen2.5:7B-ollama-thirdwave`と同じく、これらのモデル宛のリクエストもtools/functionsを機械的に
 stripし、日本語強制のsystem messageを挿入する(`strip_tools_ollama_gpu.py`の
