@@ -62,6 +62,31 @@ Immich の共有リンクを使う場合：
 - 機密ファイルは `/mnt/data/shared/` に置かない
 - 必要に応じてパスワードを設定する
 
+## OpenWebUIの外部公開は見送り(2026-08-03判断)
+
+友人にOpenWebUIを使わせたいが、Tailscaleの共有(shareNode等)は人数枠に限りがあり
+足りないという相談があった。代替案としてTailscale Funnel(または Cloudflare Tunnel)で
+インターネットに直接公開する案を検討したが、リスクを整理した結果**見送り、
+Tailscaleの共有枠(現状の人数制限)の範囲内で運用する**ことに決定した。
+
+検討したリスク:
+- OpenWebUIの`ui.enable_signup`は既に`false`(サインアップ無効)で、ログインできるのは
+  既存2アカウント(`kogakou.k@gmail.com`=admin、`kogamoko5@gmail.com`=user)のみ。
+  「知らない人が勝手にアカウントを作る」リスクは無い
+- ただしパスワードポリシーが最低5文字と緩く、公開すると総当たり/漏洩パスワード
+  使い回し攻撃の対象になりうる
+- 公開後はOpenWebUI自体の未修正脆弱性(CVE)が出た瞬間から攻撃対象になる
+  (Tailscale限定なら外部スキャナから見えないので影響を受けない)
+- アカウントが破られた場合、litellm経由でGemini/DeepSeekのAPI濫用(実課金)や
+  GPU推論ノードの独占が起きうる
+- 最悪ケース: OpenWebUIコンテナ自体にRCE級脆弱性が見つかった場合、
+  docker-composeの環境変数で渡している`LITELLM_MASTER_KEY`がコンテナ内から
+  読めるため、litellm経由でGemini/DeepSeekに直接アクセスされる
+
+再検討する場合の前提: 2アカウントとも長く一意なパスワードに変更する、
+2FA(TOTP)が使えるなら有効化する、OpenWebUIイメージを定期的に最新へ追従する、
+という対策を先に済ませてから。
+
 ## Docker セキュリティ
 
 - コンテナは非 root ユーザーで実行（可能な限り）
