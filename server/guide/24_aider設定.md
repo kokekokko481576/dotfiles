@@ -40,6 +40,23 @@ Python 3.14向けのwheelが無いバージョンが混ざっており、素の`
   `aider-cli`イメージ(`server/aider/Dockerfile`をそのデバイス上でビルド)、
   および`aider-wrapper.sh`(または`~/.local/bin/aider`シンボリックリンク)が必要。
   dotfilesをそのデバイスにもcloneしていればそのまま使える。
+- `server/aider/setup.sh`: 上記の手動セットアップ(イメージビルド・シンボリックリンク・
+  `LITELLM_MASTER_KEY`の用意)を1コマンドにまとめたスクリプト。**鍵は絶対に
+  このリポジトリにコミットしない**方針のため、鍵の入手は次の優先順で自動化している:
+  1. 環境変数`LITELLM_MASTER_KEY`に既にあればそれを使う
+  2. このデバイスが母艦自身で`server/.env`を持っていればそれを使う
+  3. どちらも無ければ母艦(`kokko-server-pavilion`、名前解決に失敗する場合は
+     tailscale IP `100.95.62.66`にフォールバック)へSSHし、`server/.env`から
+     鍵を取得して`~/.config/aider-cli/env`(このデバイスのローカル、git管理外、
+     `chmod 600`)に保存する
+  4. SSHが通らない場合は何もせず、手動設定の案内を出すだけ(対話入力はさせない)
+  
+  他デバイスでの使い方:
+  ```bash
+  git clone git@github.com:kokekokko481576/dotfiles.git ~/dotfiles
+  bash ~/dotfiles/server/aider/setup.sh
+  ```
+  (このデバイスから母艦へのSSH鍵認証が事前に必要)
 
 ## litellmをtailscale IPで直接公開している
 

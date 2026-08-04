@@ -13,16 +13,22 @@ set -euo pipefail
 
 LITELLM_URL="${LITELLM_URL:-http://100.95.62.66:4000/v1}"
 
-# LITELLM_MASTER_KEYが環境変数で既に渡されていればそれを使う(他デバイスで
-# dotfilesの.env一式を持っていない場合向け)。無ければ母艦の.envから読む。
+# LITELLM_MASTER_KEYが環境変数で既に渡されていればそれを使う。無ければ
+# 母艦の.env(このデバイスがそれ自体なら)、それも無ければsetup.shが
+# SSH経由で取得して保存した ~/.config/aider-cli/env を順に見る。
 if [ -z "${LITELLM_MASTER_KEY:-}" ]; then
   ENV_FILE="$HOME/dotfiles/server/.env"
   if [ -f "$ENV_FILE" ]; then
     LITELLM_MASTER_KEY="$(grep -m1 '^LITELLM_MASTER_KEY=' "$ENV_FILE" | cut -d= -f2-)"
   fi
 fi
+if [ -z "${LITELLM_MASTER_KEY:-}" ] && [ -f "$HOME/.config/aider-cli/env" ]; then
+  # shellcheck disable=SC1091
+  source "$HOME/.config/aider-cli/env"
+fi
 if [ -z "${LITELLM_MASTER_KEY:-}" ]; then
-  echo "LITELLM_MASTER_KEYが見つかりません。環境変数で渡すか、~/dotfiles/server/.envを用意してください。" >&2
+  echo "LITELLM_MASTER_KEYが見つかりません。server/aider/setup.shを実行するか、" >&2
+  echo "環境変数で渡してください: export LITELLM_MASTER_KEY=..." >&2
   exit 1
 fi
 
