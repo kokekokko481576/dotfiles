@@ -1,4 +1,5 @@
 config/mozc/.*
 config/nvim/plugin/packer_compiled.lua
 azimuth_project_src.tar.gz
+typst/jasnaoe/main.pdf
 server/context/major_events/

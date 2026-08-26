@@ -11,6 +11,7 @@ PCごとの差異を吸収しつつ、必要な設定を選んでインストー
 - **Neovim**: Luaベースのモダンな設定（LazyVimライクな構成）
 - **VSCode**: `settings.json`, スニペット, 拡張機能リスト
 - **LaTeX**: `.latexmkrc` などのビルド設定
+- **Typst**: JASNAOE講演論文集フォーマットのテンプレート一式（`typst/`）
 - **Git**: 基本的なエイリアスとユーザー設定
 - **ROS 2**: 環境構築・移行用のスクリプトとパッケージリスト
 
@@ -32,13 +33,14 @@ cd ~/dotfiles
 ```
 
 **メニュー例:**
-1. **Recommended**: 全ての設定（Zsh, Neovim, VSCode, tmux, Mozc, Git）をインストール
+1. **Recommended**: 全ての設定（Zsh, Neovim, VSCode, tmux, Mozc, Git, Typst）をインストール
 2. **Custom**: ひとつずつ選んでインストール
 3. **Zsh only**: シェル環境のみ構築
 4. **Neovim only**: エディタ設定のみリンク
 5. **VSCode only**: 設定同期と拡張機能のインストール
 6. **tmux only**: ターミナルマルチプレクサ設定のみ
 7. **Git only**: Git設定のみリンク
+8. **Typst only**: Typst環境（コンパイラ・LSP）のみインストール
 
 ※ 既存の設定ファイルがある場合は、自動的に `.bak` としてバックアップが作成されます。
 
@@ -106,8 +108,11 @@ ROS 2 (Humble) 環境の構築や、別のPCへの移行には専用のスクリ
 │   ├── settings.json
 │   ├── snippets/
 │   └── extensions.txt
-└── latex/                 # LaTeX設定
-    └── .latexmkrc
+├── latex/                 # LaTeX設定
+│   └── .latexmkrc
+└── typst/                 # Typst設定・テンプレート
+    ├── README.md
+    └── jasnaoe/            # JASNAOE講演論文集フォーマット（Typst版）
 ```
 
 ## 📝 その他

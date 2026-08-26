@@ -1,0 +1,304 @@
+
+% 日本語版日本船舶海洋工学会講演論文集の非公式フォーマット．
+% 以下のリンクを参照
+% https://www.jasnaoe.or.jp/lecture/dl_lec/JASNAOE-ProcJP.20240809.pdf
+
+% なお，本テンプレートは，前身である以下のテンプレートを改変したものであることを付記する．
+% https://www.overleaf.com/project/5ffd574a31e14eec94c1676c 
+
+% UPDATED 2024/08/20, Kambara
+
+\documentclass[a4paper,xelatex,ja=standard,jbase=9pt,base=9pt,twocolumn]{bxjsarticle}
+
+% ----------------------------------------------
+%                  ページ設定
+% ----------------------------------------------
+\pagestyle{empty}
+\usepackage{geometry}
+\geometry{
+	top=25truemm,
+	bottom=22truemm,
+	left=17truemm,
+	right=17truemm,
+	ignoreheadfoot,
+	columnsep=12truemm
+}
+\sloppy
+
+% ----------------------------------------------
+%             フォント、行送り設定
+% ----------------------------------------------
+\setlength{\baselineskip}{14.5pt}  
+\usepackage{titlesec}
+
+\newfontface\myTimesNewRoman{Times New Roman}
+
+% section のフォーマット
+\titleformat{\section}{\centering\fontsize{10truept}{12.5pt}\sffamily}{\myTimesNewRoman\thesection.}{0.5em}{}
+\titlespacing{\section}{1em}{1em}{1em} 
+
+% subsection のフォーマット
+\titleformat{\subsection}{\sffamily}{\myTimesNewRoman\thesubsection}{0.5em}{} 
+\titlespacing{\subsection}{0em}{0em}{0em} 
+
+% subsubsection のフォーマット
+\titleformat{\subsubsection}{\sffamily}{\myTimesNewRoman\thesubsubsection}{0.5em}{} 
+\titlespacing{\subsubsection}{0em}{0em}{0em} 
+
+\usepackage{amsmath,amssymb} % math formula
+\usepackage{mathtools}
+\usepackage[T1]{fontenc}
+
+% 式とかの参照に色を付ける
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,pdfborder={0 0 0}]{hyperref}
+\setpdflinkmargin{3pt}
+\hypersetup{ pdfborder={0 0 1 [1 2]}}
+
+% set clever ref package reference style
+\usepackage{cleveref}  % for clever reference
+
+\Crefname{equation}{Eq.}{Eqs.}
+\Crefname{figure}{Fig.}{Figs.}
+\Crefname{table}{Table.}{Tables}
+\crefname{equation}{eq.}{eqs.}
+\crefname{figure}{fig.}{figs.}
+
+\crefname{section}{}{}
+\crefname{appendix}{}{}
+\creflabelformat{section}{#2#1章#3}
+\crefname{subsection}{}{}
+\creflabelformat{subsection}{#2#1節#3}
+\crefname{subsubsection}{}{}
+\creflabelformat{subsubsection}{#2#1節#3}
+
+% ----------------------------------------------
+%      usepackage など。 順番を変えてはいけない
+% ----------------------------------------------
+
+\usepackage{zxjatype} 
+\usepackage{graphicx}
+\usepackage{here} % show the figure on strict position
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage{color} % colorize the character
+\usepackage{caption}
+\usepackage{cleveref}  % for clever reference
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{multirow}
+\usepackage{subcaption}
+
+\usepackage{fontspec}
+
+\usepackage{silence}
+\WarningFilter{latexfont}{Some font shapes}
+\WarningFilter{latexfont}{Font shape}
+
+% ----------------------------------------------
+%                  その他設定
+% ----------------------------------------------
+
+% \usepackage{newtxtext,newtxmath} % new times 
+\setsansfont{Arial} % Arial for font of section title
+
+\newfontfamily{\cen}{QTSchoolCentury} % century for font of English title 
+
+
+\renewcommand{\figurename}{Fig.} % change name of Figure
+\renewcommand{\tablename}{Table.}  % change name of Table
+
+\usepackage{float}
+
+% ----------------------------------------------
+%               キャプション設定
+% ----------------------------------------------
+
+% caption style of figure
+\captionsetup[figure]{format=plain, labelformat=simple, labelsep=quad, font=small}
+
+% caption style of table
+\captionsetup[table]{format=plain, labelformat=simple, labelsep=quad, font=small}
+
+
+% ----------------------------------------------
+%              参考文献関連の設定
+% ----------------------------------------------
+
+\makeatletter
+
+% 参考文献の引用を上付き
+\def\@cite#1#2{$^{\hbox{\scriptsize{#1\if@tempswa , #2\fi})}}$} 
+
+% 参考文献のかっこ調整 
+\def\thebibliography#1{%
+\list
+{\arabic{enumi})}{\settowidth\labelwidth{#1)}\leftmargin\labelwidth
+ \advance\leftmargin\labelsep
+ \usecounter{enumi}}
+ \def\newblock{\hskip .11em plus .33em minus .07em}
+ \sloppy
+ \sfcode`\.=1000\relax}
+\let\endthebibliography=\endlist
+
+
+\makeatother
+
+% ----------------------------------------------
+% 設定終わり
+% ----------------------------------------------
+
+
+
+\begin{document}
+
+
+\section{緒　言}\label{sec:intro}
+
+リファレンスのテスト\cite{Arii2002}．
+\begin{itemize}
+    \item 複数のリファレンス\cite{murakami2007,Kume2015}
+    \item 複数（3）のリファレンス\cite{Nishikawa2020,Miyauchi2021a,Zhang2011}.
+    \item 日本語article\cite{murakami2007,Ootake2007,Okamoto1972}, inproceedings\cite{Kitagawa2015jp}, book\cite{Inoue2011JP},report\cite{Nonaka1972JP}
+    \item 英文のarticle\cite{Zhang2011}, inproceedings\cite{Nishikawa2020}
+    \item books\cite{engbooktest}, misc\cite{Miyauchi2021a},report\cite{Strom-Tejsen1965}
+\end{itemize}
+
+\subsection{緒言をどう書いたらわからない人へのTIPS}
+秋本先生に，「諸論は後ろから組み立てていくとロジックが繋がった文章になりますよ」と言われたので，これを秋本式と名づける．
+諸論の構成はだいたいどの論文でも同じ．以下の骨組みに自分の研究を流し込めばいい．（ご意見募集中）
+\begin{itemize}
+    \item 研究の新規性と貢献
+    \item 研究の目的
+    \item 課題への解決のアプローチ
+    \item 先行研究の課題と問題点
+    \item 関連する先行研究
+    \item 研究テーマに関する研究背景
+    \item ジェネラルな研究背景
+\end{itemize}
+書いた後，項目同士のロジックが繋がっているか確かめてみる．問題なければこれを後ろから諸論に張り付けていけば諸言は完成．
+\subsubsection{新規性と貢献}
+自分の研究の肝，推しポイントはなんなのか．自分の研究がどのように意味がある貢献なのか．これが書けないならそもそも論文に書く内容が決まってない．
+
+\subsubsection{研究の目的と実施内容}
+自分の研究の目的とはなんなのか．目的は，「本研究の目的は〜することである．」という形でかけるはず．書けないならそれは目的じゃなくて単にやったこと．
+目的を達成するために実施したことと前に書いた「新規性」が合致しているか？
+新規性以外にやったこと（実験によってデータを取得した，とか）も必要であれば書く．
+
+\subsubsection{ 課題の解決へのアプローチ}
+どういうアプローチ（手法）が問題解決に適切と考えられるか．加えて，その論拠．
+問題解決のアプローチは複数あるはずである．そのうち，自分がなぜ今回の手法を選択したかを説明する．この部分は，先行研究の紹介のなかでもいい．
+
+\subsubsection{ 先行研究の課題と問題点}
+研究の必要性を書くコーナー．なんでその研究が必要なのか．すなわち，先行研究で達成されていないことで，本研究で取り組むことは何か．
+前のアプローチは，この「課題と問題点」の解決策になっているはずである．
+
+\subsubsection{ 関連する先行研究}
+自分の研究テーマに関連する先行研究．なんでも書けば良いというものではない．
+前に書いた「課題と問題点」を述べるのに必要十分な先行研究を紹介する．先行研究がどこまで達成しているのかを書く．
+世の中には，ある目的を達成するためのアプローチがいくつかあるはずである．今回自分がなぜ，その手法，モデル，理論を選んだか，競合する手法，モデル，理論と比較しつつ選択の理由を示す．大きな研究背景から，個別のテーマに絞りこんでいくイメージで書く．
+
+\subsubsection{ 研究テーマに関連する研究背景}
+自分のテーマ（手法，モデル，理論）などに関連する，比較的狭い範囲での研究の背景，現状を概説する．
+前に書いた「関連する先行研究」に登場する研究たちの使う理論，モデル，手法などにどのようなものがあり，どう関連しているかを書く．
+
+\subsubsection{ Generalな研究背景}
+社会的は背景を踏まえて，専門家ではない人でもわかるように書く．基本的に工学部であれば，単に学術的な探究ではなく何かしら社会人類に利益も齎らすという大目的があるはず．前で書いた「研究テーマに関連する研究背景」を包含するようにする．自分の研究テーマの社会的な意義を考える．
+
+
+\section{計算手法}\label{sec:rudder open test}
+
+セクションのテスト.図を参照するときは\Cref{fig:coordinate}.セクション番号を呼ぶ：\Cref{sec:intro}.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\linewidth]{noberth_coordinate.pdf}
+    \caption{Caption example. Minna daisuki na zahyou no figure.}
+    \label{fig:coordinate}
+\end{figure}
+\subsection{解析手法}\label{sec:subsectiontest}
+サブセクションのテスト.
+サブセクションを呼ぶ場合は：\cref{sec:subsectiontest}.
+
+\subsubsection{subsubセクション}\label{sec:subsubsection_test}
+subsubセクションは，タイトルの番号にsection, subsectionの番号が入らない.
+subsubsectionを呼ぶ場合は:\cref{sec:subsubsection_test}.
+注：章番号と節番号が入らないバグが残っている（2022/9/16 ver.）
+
+\subsubsection{付録}
+Appendixセクションを末尾に入れることができる．日本語名は「付録」．\cref{sec:app}で参照．
+
+\subsection{計算条件}
+計算条件を\Cref{tab:Rudder_Parameter}に示す.Crefパッケージを使うと参照が楽．
+
+
+\begin{table}[tb]
+ \centering
+ \caption{Parameter of computation. You are recommended to write a proper caption which can appropriately explain what you want to tell to the reader.}
+\begin{tabular}{ccc}
+\hline Parameter & \multicolumn{2}{c} { Value } \\
+\hline \hline Scale & Model & Full \\
+$U(\mathrm{m} / \mathrm{s})$ & 1.0 & 3.89 \\
+$L(\mathrm{~m})$ & 0.08 & 4.0 \\
+$Re$  & $7.0\times10^{4}$ & $1.3\times10^{7}$ \\
+Rudder Angle (deg.) & \multicolumn{2}{c} {$-180 \sim \delta \sim 180$} \\
+Turbulence Model & \multicolumn{2}{c} {$\mathrm{SST}\mathrm{K}-\omega$} \\
+\hline \hline
+\end{tabular}
+\label{tab:Rudder_Parameter}
+\end{table}
+\section{数式}
+秋本先生に教わった便利なコマンドたち．
+
+\texttt{cases}環境で場合分けがかける．
+\begin{equation}
+    a = 
+    \begin{cases}
+    b \\
+    c \\
+    d \enspace.
+    \end{cases}
+\end{equation}
+
+長い数式は\texttt{split}環境で改行できる．
+\begin{equation}
+    \begin{split}
+        a = &\min\max(b + c + d + e + f + \\
+            & g + h + \cdots
+    \end{split}
+\end{equation}
+
+数式中に文章をいれたいときは\verb|\intertext|:
+\begin{subequations}
+    \begin{align}
+        \Dot{\boldsymbol{x}}&= f(\boldsymbol{x},~\boldsymbol{u})\\
+        \intertext{ここで，}
+        \boldsymbol{x} &= (u,~v,~r)^{\mathsf{T}}\\
+        \boldsymbol{u} &= (\delta,~n)
+    \end{align}
+\end{subequations}
+
+\section{結　言}
+結言である．
+\section*{謝　　　辞} 
+
+
+本研究はの....
+
+
+
+
+
+
+\section*{参\; 考\;  文\;  献}
+\urlstyle{rm}
+\bibliographystyle{unsrtJASNAOE}
+\bibliography{reference}
+
+\appendix
+
+\def\thesection{付　録\Alph{section}} % Japanease
+% \def\thesection{Appendix\Alph{section}} % English
+\section{Appendix name here}\label{sec:app}
+Some appendices.
+
+\end{document}

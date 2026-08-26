@@ -54,6 +54,8 @@ return packer.startup(function(use)
   use {'folke/which-key.nvim', config = function() require('which-key').setup() end}
   use {'akinsho/toggleterm.nvim', tag = '*' , config = function() require("toggleterm").setup({direction = 'float'}) end}
   use {"lervag/vimtex", config = function() vim.g.vimtex_view_method = "zathura" end}
+  use {"kaarmu/typst.vim", ft = {"typst"}}
+  use {"chomosuke/typst-preview.nvim", ft = {"typst"}, config = function() require("typst-preview").setup() end}
 
   -- Auto-sync on bootstrap
   if packer_bootstrap then

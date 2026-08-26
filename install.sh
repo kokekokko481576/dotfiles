@@ -35,13 +35,14 @@ check_dependencies() {
 
 show_menu() {
     echo "インストール方法を選んでね："
-    echo "1) Recommended (全部入り: Zsh, Neovim, VSCode, tmux, Mozc, Git)"
+    echo "1) Recommended (全部入り: Zsh, Neovim, VSCode, tmux, Mozc, Git, Typst)"
     echo "2) Custom (ひとつずつ選ぶ)"
     echo "3) Zsh only"
     echo "4) Neovim only"
     echo "5) VSCode only"
     echo "6) tmux only"
     echo "7) Git only"
+    echo "8) Typst only"
     echo "q) 終了"
 }
 
@@ -52,6 +53,7 @@ install_vscode() { bash "$DOTFILES_DIR/scripts/setup_vscode.sh"; }
 install_tmux()   { bash "$DOTFILES_DIR/scripts/setup_tmux.sh"; }
 install_mozc()   { bash "$DOTFILES_DIR/scripts/setup_mozc.sh"; }
 install_git()    { bash "$DOTFILES_DIR/scripts/setup_git.sh"; }
+install_typst()  { bash "$DOTFILES_DIR/scripts/setup_typst.sh"; }
 
 # --- メイン処理開始 ---
 check_dependencies
@@ -71,6 +73,7 @@ while true; do
             install_tmux
             install_mozc
             install_git
+            install_typst
             break
             ;;
         2)
@@ -87,6 +90,8 @@ while true; do
             if ask_yes_no "Mozc (Japanese Input) の設定をインストールしますか？(Linux only)"; then install_mozc; fi
             echo ""
             if ask_yes_no "Git の設定をインストールしますか？"; then install_git; fi
+            echo ""
+            if ask_yes_no "Typst (論文執筆環境) をインストールしますか？"; then install_typst; fi
             break
             ;;
         3) install_zsh; break ;;
@@ -94,6 +99,7 @@ while true; do
         5) install_vscode; break ;;
         6) install_tmux; break ;;
         7) install_git; break ;;
+        8) install_typst; break ;;
         q) exit 0 ;;
         *) log_error "無効な選択だぜ" ;;
     esac

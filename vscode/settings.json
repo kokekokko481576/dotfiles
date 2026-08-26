@@ -148,6 +148,18 @@
         "editor.tabSize": 2
     },
 
+    // 設定: Typst (tinymist)
+
+    "[typst]": {
+        // インデント幅を2にする
+        "editor.tabSize": 2
+    },
+
+    // 保存時に自動でPDFを書き出す
+    "tinymist.exportPdf": "onSave",
+    // フォーマッタとして typstyle を使う
+    "tinymist.formatterMode": "typstyle",
+
 
     // ---------- LaTeX Workshop ----------
 
