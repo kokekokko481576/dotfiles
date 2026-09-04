@@ -192,4 +192,12 @@
     "gitlens.ai.vscode.model": "copilot:gpt-4.1",
     "python.defaultInterpreterPath": "/bin/python3",
     "window.customTitleBarVisibility": "windowed",
+
+    // カーソル移動をNeovideのように滑らかにする
+    "editor.cursorSmoothCaretAnimation": "on",
+    "editor.cursorBlinking": "smooth",
+    // j/k等でのスクロールも滑らかにする（1文字移動よりも体感しやすい）
+    "editor.smoothScrolling": true,
+    // hjkl長押し時のキーリピートが安定しない場合の対策
+    "keyboard.dispatch": "keyCode",
 }
