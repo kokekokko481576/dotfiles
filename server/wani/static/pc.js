@@ -234,6 +234,12 @@ function renderCap() {
 $("tb-add").addEventListener("click", () => TB.state && quickAdd());
 $("tb-refresh").addEventListener("click", () => loadTasks(true));
 $("tb-q").addEventListener("input", (e) => { TB.q = e.target.value; if (TB.state) renderTasks(); });
+// サイドピーク以外の「何でもない部分」をクリックしたら閉じる(カード・ボタン・入力・リンク・ダイアログ上のクリックは除く)
+document.addEventListener("click", (e) => {
+  const d = $("tb-drawer"); if (d.hidden || !e.target.isConnected) return;
+  if (e.target.closest("#tb-drawer, .tcard, #tb-dlg, button, a, input, select, textarea, label, summary, .col-head")) return;
+  closeDrawer();
+});
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("tb-drawer").hidden && !$("tb-dlg").open) closeDrawer(); if (e.key === "/" && document.activeElement === document.body && !$("view-tasks").hidden) { e.preventDefault(); $("tb-q").focus(); } });
 
 // ---------------- お金

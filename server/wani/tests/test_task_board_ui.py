@@ -158,3 +158,9 @@ def test_detail_pane_is_read_only_and_never_posts():
     src = read("task-detail.js")
     assert "method" not in src and "POST" not in src          # コメント投稿などの書き込みは入れない(閲覧のみ)
     assert "GitHubで開く" in src and "fail(e)" in src          # 失敗時は理由を出し、GitHubへの導線を残す
+
+
+def test_drawer_closes_on_outside_click():
+    js = read("pc.js")
+    assert 'document.addEventListener("click"' in js and "closeDrawer();" in js
+    assert "#tb-drawer, .tcard" in js    # ドロワー内・カード上のクリックでは閉じない
