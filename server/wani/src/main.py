@@ -624,6 +624,19 @@ def update_status(item_id: str, body: StatusUpdate):
     }
 
 
+@app.get("/api/tasks/{item_id}/detail")
+def task_detail_api(item_id: str, comments_after: str | None = None, timeline_after: str | None = None, fresh: bool = False):
+    """タスク詳細(issue/PRの本文全文・コメント・参照・関連コミット)。閲覧専用。失敗時は理由つきで 502。"""
+    try:
+        d = source.detail(item_id, comments_after, timeline_after, fresh)
+    except Exception as e:
+        log.exception("タスク詳細の取得に失敗")
+        raise HTTPException(status_code=502, detail=f"GitHubから詳細を取得できませんでした: {type(e).__name__}: {str(e)[:300]}")
+    if not d.get("ok"):
+        raise HTTPException(status_code=404, detail=d.get("error", "詳細を取得できません"))
+    return d
+
+
 @app.post("/api/tasks/{item_id}/category")
 def update_category(item_id: str, body: TaskCategory):
     """カテゴリ(Projectの単一選択フィールド)を設定・クリアする。"""

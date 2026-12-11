@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 import requests
 
 import store
+import task_detail
 
 log = logging.getLogger(__name__)
 
@@ -194,6 +195,32 @@ class TaskSource:
             })
 
     # ---- 読み取り ----
+
+    DETAIL_TTL = 120          # 詳細(本文・コメント・タイムライン)のキャッシュ秒数
+    DETAIL_PAGE = {"comments": 30, "timeline": 50}
+
+    def detail(self, item_id: str, comments_after: str | None = None, timeline_after: str | None = None,
+               fresh: bool = False) -> dict:
+        """issue/PR の本文・コメント・タイムライン(参照・関連コミット等)。読み取り専用。キャッシュ付き。"""
+        if self.mock:
+            t = next((x for x in store.load_mock_tasks() if x["item_id"] == item_id), None)
+            if not t:
+                return {"ok": False, "error": "タスクが見つかりません"}
+            return task_detail.mock_detail(t)
+        key = (item_id, comments_after, timeline_after)
+        cache = self.__dict__.setdefault("_detail_cache", {})
+        hit = cache.get(key)
+        if hit and not fresh and time.time() - hit[0] < self.DETAIL_TTL:
+            return hit[1]
+        data = self._graphql(task_detail.QUERY, {"id": item_id, "cn": self.DETAIL_PAGE["comments"], "ca": comments_after,
+                                                 "tn": self.DETAIL_PAGE["timeline"], "ta": timeline_after})
+        out = task_detail.normalize(data)
+        out["fetched_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        if out.get("ok"):
+            if len(cache) > 200:
+                cache.clear()
+            cache[key] = (time.time(), out)
+        return out
 
     def list_tasks(self, force_refresh: bool = False) -> list[dict]:
         if self.mock:
