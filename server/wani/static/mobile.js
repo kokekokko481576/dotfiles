@@ -28,16 +28,20 @@ async function api(path, opts) {
 function toast(msg) { const t = el("div", msg, "m-toast"); document.body.append(t); setTimeout(() => t.remove(), 2600); }
 
 // ======================================================= ナビゲーション
-const TABS = ["home", "tasks", "money", "health", "conn"];
+// "game" はナビに出さない隠しタブ(既存の ぼうけん/リスト/マップ)。ナビ上は「タスク」の配下として扱う
+const TABS = ["home", "tasks", "money", "health", "conn", "game"];
 let tab = null;
 function setTab(next) {
   if (!TABS.includes(next)) next = "home";
   tab = next; document.body.dataset.tab = next;
-  for (const b of document.querySelectorAll("#m-nav button")) { const on = b.dataset.tab === next; b.classList.toggle("active", on); b.setAttribute("aria-current", on ? "page" : "false"); }
-  const pages = { home: "m-home", money: "m-money", health: "m-health", conn: "m-conn" };
+  const navTab = next === "game" ? "tasks" : next;
+  for (const b of document.querySelectorAll("#m-nav button")) { const on = b.dataset.tab === navTab; b.classList.toggle("active", on); b.setAttribute("aria-current", on ? "page" : "false"); }
+  const pages = { home: "m-home", tasks: "m-tasks", money: "m-money", health: "m-health", conn: "m-conn" };
   for (const [t, id] of Object.entries(pages)) $(id).hidden = t !== next;
-  $("m-app").hidden = next === "tasks";
+  $("m-app").hidden = next === "game";
+  $("m-fab").hidden = next !== "tasks";
   window.scrollTo(0, 0);
+  if (next === "tasks") loadTasksPage();
   if (next === "home") loadHome(); if (next === "money") loadMoney(); if (next === "health") loadHealth(); if (next === "conn") loadConn();
 }
 for (const b of document.querySelectorAll("#m-nav button")) b.addEventListener("click", () => setTab(b.dataset.tab));
@@ -83,7 +87,7 @@ function renderHome() {
   const rb = el("button", "更新", "m-btn ghost"); rb.type = "button"; rb.addEventListener("click", loadHome); head.append(t, rb); kids.push(head);
 
   const q = el("div", null, "m-quick");
-  for (const [label, fn] of [["＋タスク", () => openTaskSheet()], ["＋支出", () => openMoneySheet({ kind: "expense" })], ["＋収入", () => openMoneySheet({ kind: "income" })]]) { const b = el("button", label, "m-btn ghost"); b.type = "button"; b.addEventListener("click", fn); q.append(b); }
+  for (const [label, fn] of [["＋タスク", () => openTaskAdd()], ["＋支出", () => openMoneySheet({ kind: "expense" })], ["＋収入", () => openMoneySheet({ kind: "income" })]]) { const b = el("button", label, "m-btn ghost"); b.type = "button"; b.addEventListener("click", fn); q.append(b); }
   kids.push(q);
 
   // 昨夜の睡眠
@@ -154,23 +158,6 @@ $("m-sheet-backdrop").addEventListener("click", (e) => { if (e.target === $("m-s
 function field(label, input) { const l = el("label"); l.append(el("span", label), input); return l; }
 function input(attrs) { const i = el("input"); for (const k in attrs) i.setAttribute(k, attrs[k]); return i; }
 function select(options, value) { const s = el("select"); for (const [v, t] of options) { const o = el("option", t); o.value = v; s.append(o); } if (value != null) s.value = value; return s; }
-
-function openTaskSheet() {
-  openSheet((sh) => {
-    sh.append(el("div", "あたらしいタスク", "sheet-title"));
-    const f = el("form", null, "m-form"), title = input({ type: "text", maxlength: "200", placeholder: "例: モータドライバの発注", autocomplete: "off", required: "" }), msg = el("div", null, "m-note");
-    const go = el("button", "追加する", "m-btn"), cancel = el("button", "やめる", "m-btn ghost"); cancel.type = "button"; cancel.addEventListener("click", closeSheet);
-    const act = el("div", null, "actions"); act.append(go, cancel);
-    f.append(field("タスク名", title), msg, act);
-    f.addEventListener("submit", async (e) => {
-      e.preventDefault(); const t = title.value.trim(); if (!t) return;
-      go.disabled = true; msg.textContent = "追加中…";
-      try { await api("api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: t }) }); closeSheet(); toast("タスクを追加しました"); fetchInto("state", "api/state").then(() => tab === "home" && renderHome()); }
-      catch (err) { msg.textContent = "失敗: " + err.message; go.disabled = false; }
-    });
-    sh.append(f); setTimeout(() => title.focus(), 50);
-  });
-}
 
 // お金のクイック登録: 単発イベント / 固定額の定期イベント
 async function ensureAccounts() { if (!moneyState.accounts) moneyState.accounts = (await api("api/money/accounts")).accounts; return moneyState.accounts; }
@@ -451,9 +438,178 @@ async function loadConn() {
   $("m-conn").replaceChildren(...kids);
 }
 
+// ======================================================= タスク(ボード): 列切替・絞り込み・検索・状態変更・クイック追加
+// 共通ロジックは task-board.js(window.WaniTasks)。既存の ぼうけん/リスト/マップ は「ゲーム表示」(隠しタブ game)に退避
+const W = window.WaniTasks;
+const TK = { state: null, cap: null, col: null, cat: "all", q: "", attention: false, err: null, msg: null };
+async function postJson(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let j = null; try { j = await res.json(); } catch (e) {}
+  return { ok: res.ok, status: res.status, json: j };
+}
+const errOf = (r) => (r.json && (typeof r.json.detail === "string" ? r.json.detail : r.json.detail && r.json.detail.message)) || "HTTP " + r.status;
+const enrichedTasks = () => TK.state.tasks.map((t) => W.enrich(t, new Date(), TK.state.rules));
+async function loadTasksPage(fresh) {
+  renderTasksPage();
+  try {
+    TK.state = await api("api/state" + (fresh ? "?fresh=1" : "")); TK.err = TK.state.error ? "タスク取得エラー: " + TK.state.error : null;
+    if (TK.col == null) { const n = TK.state.tasks.filter((t) => W.same(t.status, "in progress")).length; TK.col = n ? "In Progress" : "Todo"; }
+  } catch (e) { TK.err = "タスクを読めません: " + e.message; }
+  if (tab === "tasks") renderTasksPage();
+  api("api/capacity").then((c) => { TK.cap = c; }).catch(() => { TK.cap = null; }).then(() => { if (tab === "tasks") renderTasksPage(); });
+}
+function dayStr(add) { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function chipBtn(text, on, onClick, hue) { const b = el("button", text, "m-chipbtn" + (on ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", on); if (hue != null) b.style.setProperty("--h", hue); b.addEventListener("click", onClick); return b; }
+
+function renderTasksPage() {
+  const p = $("m-tasks"), kids = [];
+  const head = el("div", null, "m-head"); head.append(el("h1", "タスク"));
+  const hr = el("div", null, "m-row"); hr.style.gap = "6px";
+  const game = el("button", "🎮", "m-btn ghost m-sq"); game.type = "button"; game.title = "ぼうけん・リスト・マップ(ゲーム表示)"; game.setAttribute("aria-label", "ゲーム表示(ぼうけん・リスト・マップ)"); game.addEventListener("click", () => setTab("game"));
+  const rf = el("button", "更新", "m-btn ghost"); rf.type = "button"; rf.addEventListener("click", () => loadTasksPage(true));
+  hr.append(rf, game); head.append(hr); kids.push(head);
+  if (TK.err) kids.push(el("div", TK.err, "m-err"));
+  if (TK.msg) kids.push(el("div", TK.msg, "m-info"));
+  if (!TK.state) { kids.push(el("div", TK.err ? "" : "読み込み中…", "m-empty")); p.replaceChildren(...kids); return; }
+  const items = enrichedTasks(), S = TK.state;
+  if (S.mock) kids.push(el("div", "モックデータ表示中(GitHub未接続)", "m-note"));
+
+  // 今日やる量の目安(計算方法つき)
+  const cc = card(), c = TK.cap;
+  if (!c) cc.append(el("div", "今日の目安を取得中…", "m-note"));
+  else {
+    const r = el("div", null, "m-row"); r.style.justifyContent = "space-between";
+    if (c.target != null) { const l = el("div"); l.append(el("div", "今日の目安" + (c.manual ? "(手動の暫定値)" : ""), "m-note"), el("div", `${c.target}件`, "m-big")); r.append(l); const rr = el("div"); rr.style.textAlign = "right"; rr.append(el("div", `完了 ${c.done_today}件`, "m-mid"), el("div", `残り ${c.remaining}件`, "m-note")); r.append(rr); }
+    else { const l = el("div"); l.append(el("div", "今日の目安", "m-note"), el("div", "実績が足りないため出していません", "m-mid")); r.append(l); }
+    cc.append(r);
+    if (c.target != null) { const bar = el("div", null, "m-bar"), f = el("i"); f.style.width = Math.min(100, c.done_today / c.target * 100) + "%"; bar.append(f); bar.style.margin = "8px 0 4px"; cc.append(bar); }
+    const facts = [`期限切れ ${c.hints.overdue}件`, `今日まで ${c.hints.due_today}件`, `進行中 ${c.hints.in_progress}件`];
+    if (c.sleep) facts.push(`昨夜の睡眠 ${Math.round(c.sleep.ratio * 100)}%`);
+    cc.append(el("div", facts.join(" ・ "), "m-note"));
+    const det = el("details", null, "m-how"); det.append(el("summary", "計算方法"), ...c.method.map((m) => el("div", "・" + m, "m-note")), el("div", c.caveat, "m-note")); cc.append(det);
+  }
+  kids.push(cc);
+
+  // 要対応
+  const ac = W.attentionCounts(items), at = el("div", null, "m-attn" + (TK.attention ? " on" : ""));
+  for (const [n, label, cls] of [[ac.overdue, "期限切れ", "bad"], [ac.dueSoon, "期限間近", "warn"], [ac.staleReview, "Review放置", "warn"]]) { const b = el("button", null, "m-attn-b " + cls + (n ? "" : " zero")); b.type = "button"; b.append(el("b", String(n)), el("span", label)); b.addEventListener("click", () => { TK.attention = !TK.attention; renderTasksPage(); }); at.append(b); }
+  kids.push(at);
+  if (TK.attention) kids.push(el("div", "要対応のみ表示中(もう一度タップで解除)", "m-note"));
+
+  // 検索・カテゴリ
+  const q = input({ type: "search", placeholder: "検索(タイトル・リポジトリ・#番号)", autocomplete: "off", value: TK.q }); q.className = "m-search"; q.setAttribute("aria-label", "検索");
+  q.addEventListener("input", () => { TK.q = q.value; const pos = q.selectionStart; renderTasksPage(); const n = $("m-tasks").querySelector(".m-search"); n.focus(); n.setSelectionRange(pos, pos); });
+  kids.push(q);
+  const cats = el("div", null, "m-chips"); cats.append(chipBtn("すべて", TK.cat === "all", () => { TK.cat = "all"; renderTasksPage(); }));
+  for (const cn of S.categories) cats.append(chipBtn(cn, TK.cat === cn, () => { TK.cat = cn; renderTasksPage(); }, W.catHue(cn)));
+  cats.append(chipBtn("未分類", TK.cat === "none", () => { TK.cat = "none"; renderTasksPage(); })); kids.push(cats);
+
+  // 列切替(3×2)
+  const filtered = W.filterTasks(items, { category: TK.cat, query: TK.q, attention: TK.attention }), cols = W.columns(filtered, S.statuses);
+  const sw = el("div", null, "m-cols");
+  for (const col of cols) { const b = el("button", null, "m-col" + (W.same(col.status, TK.col) ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", W.same(col.status, TK.col)); b.append(el("b", String(col.items.length)), el("span", col.status)); b.addEventListener("click", () => { TK.col = col.status; renderTasksPage(); }); sw.append(b); }
+  kids.push(sw);
+  const cur = cols.find((x) => W.same(x.status, TK.col)) || cols[0];
+  kids.push(el("div", `${cur.status} — ${cur.hint}`, "m-note"));
+  if (W.same(cur.status, "in progress")) {
+    const w = el("div", null, "m-chips");
+    for (const x of W.wipSummary(items, S.rules, S.categories)) { const t = el("span", `${x.category || "未分類"} ${x.count}${x.limit != null ? "/" + x.limit : ""}${x.state === "over" ? " 超過" : x.state === "full" ? " 上限" : ""}`, "m-wip " + x.state); w.append(t); }
+    kids.push(w);
+  }
+  if (!cur.items.length) kids.push(el("div", TK.q || TK.cat !== "all" || TK.attention ? "条件に合うタスクはありません" : "この列は空です", "m-empty"));
+  for (const t of cur.items) kids.push(taskCard(t));
+  p.replaceChildren(...kids);
+}
+
+function taskCard(t) {
+  const c = el("article", null, "m-task" + (t.urgent ? " urgent" : t.soon ? " soon" : "") + (t.staleReview ? " stale" : ""));
+  c.append(t.url ? Object.assign(el("a", t.title, "ttl"), { href: t.url, target: "_blank", rel: "noopener" }) : el("div", t.title, "ttl"));
+  const meta = el("div", null, "m-tmeta");
+  const k = el("span", t.category || "未分類", "m-cat" + (t.category ? "" : " none")); if (t.category) k.style.setProperty("--h", W.catHue(t.category)); meta.append(k);
+  if (t.dueInfo.kind !== "none") meta.append(el("span", t.dueInfo.kind === "later" ? "期限 " + t.dueInfo.md : `${t.dueInfo.label}(${t.dueInfo.md})`, "m-due " + t.dueInfo.kind));
+  if (t.staleReview) meta.append(el("span", "放置 " + t.age + "日", "m-due overdue"));
+  c.append(meta);
+  const sub = [t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : null, t.ageText ? "更新 " + t.ageText : null].filter(Boolean).join(" ・ ");
+  if (sub) c.append(el("div", sub, "m-tsub" + (t.staleReview ? " stale" : "")));
+  const act = el("div", null, "m-tact"), nx = W.nextStep(t.status);
+  if (nx) { const b = el("button", nx.label, "m-btn"); b.type = "button"; b.addEventListener("click", () => moveTask(t, nx.to)); act.append(b); }
+  const more = el("button", "⋯", "m-btn ghost m-sq"); more.type = "button"; more.setAttribute("aria-label", "移動・カテゴリ・期限"); more.addEventListener("click", () => openTaskMenu(t)); act.append(more);
+  c.append(act); return c;
+}
+
+async function moveTask(t, to) {
+  if (W.same(t.status, to)) return;
+  let force = false;
+  const loc = W.wouldExceed(TK.state.tasks, t, to, TK.state.rules);
+  if (loc) { if (!(await confirmWipSheet(t, loc))) return; force = true; }
+  let r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/status`, { status: to, check_wip: true, force });
+  if (r.status === 409 && r.json && r.json.detail && r.json.detail.code === "wip_limit") { if (!(await confirmWipSheet(t, r.json.detail))) return; r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/status`, { status: to, check_wip: true, force: true }); }
+  if (!r.ok) { TK.msg = null; TK.err = "状態を変更できませんでした: " + errOf(r); renderTasksPage(); return; }
+  t.status = r.json.task.status; t.updated_at = new Date().toISOString(); TK.err = null; TK.msg = `「${t.title}」を ${t.status} にしました`; setTimeout(() => { if (TK.msg && TK.msg.includes(t.title)) { TK.msg = null; if (tab === "tasks") renderTasksPage(); } }, 4000);
+  renderTasksPage(); loadTasksPage(true);
+}
+function confirmWipSheet(t, w) {
+  return new Promise((resolve) => openSheet((sh) => {
+    sh.append(el("div", "In Progress の上限を超えます", "sheet-title"), el("p", `「${w.category}」の In Progress は上限 ${w.limit} 件で、いま ${w.current} 件です。「${t.title}」を進めると ${w.current + 1} 件になります。`, "m-note"), el("p", "先に今ある In Progress を Review/Done にするか、後回しにすることをおすすめします。", "m-note"));
+    const f = el("div", null, "m-form"), act = el("div", null, "actions"), no = el("button", "やめる", "m-btn"), go = el("button", "それでも進める", "m-btn ghost"); no.type = go.type = "button";
+    const done = (v) => { closeSheet(); resolve(v); };
+    no.addEventListener("click", () => done(false)); go.addEventListener("click", () => done(true)); act.append(no, go); f.append(act); sh.append(f);
+    $("m-sheet-backdrop").addEventListener("click", function h(e) { if (e.target === $("m-sheet-backdrop")) { $("m-sheet-backdrop").removeEventListener("click", h); resolve(false); } }, { once: false });
+  }));
+}
+
+function openTaskMenu(t) {
+  openSheet((sh) => {
+    sh.append(el("div", t.title, "sheet-title"));
+    const sub = [t.status, t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : null].filter(Boolean).join(" ・ "); sh.append(el("div", sub, "m-note"));
+    sh.append(el("div", "移動", "m-sec")); const g = el("div", null, "m-movegrid");
+    for (const s of TK.state.statuses) { if (W.same(s, t.status)) continue; const b = el("button", s, "m-btn ghost"); b.type = "button"; b.addEventListener("click", () => { closeSheet(); moveTask(t, s); }); g.append(b); } sh.append(g);
+    sh.append(el("div", "カテゴリ", "m-sec")); const cg = el("div", null, "m-chips");
+    for (const cn of [null, ...TK.state.categories]) cg.append(chipBtn(cn || "未分類", (t.category || null) === cn, async () => { const r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/category`, { category: cn }); closeSheet(); if (!r.ok) { TK.err = "カテゴリを変更できませんでした: " + errOf(r); } else { t.category = cn; TK.err = null; } renderTasksPage(); loadTasksPage(true); }, cn ? W.catHue(cn) : null));
+    sh.append(cg);
+    sh.append(el("div", "期限", "m-sec")); const dr = el("div", null, "m-row"); dr.style.gap = "8px";
+    const di = input({ type: "date", value: t.due || "" }); di.style.flex = "1"; di.setAttribute("aria-label", "期限");
+    const setDue = async (v) => { const r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/due`, { due: v || null }); closeSheet(); if (!r.ok) TK.err = "期限を変更できませんでした: " + errOf(r); else { t.due = v || null; TK.err = null; } renderTasksPage(); loadTasksPage(true); };
+    const sv = el("button", "保存", "m-btn"); sv.type = "button"; sv.addEventListener("click", () => setDue(di.value)); dr.append(di, sv); sh.append(dr);
+    const qd = el("div", null, "m-chips"); for (const [lab, n] of [["今日", 0], ["明日", 1], ["+1週", 7]]) qd.append(chipBtn(lab, false, () => setDue(dayStr(n)))); if (t.due) qd.append(chipBtn("期限をクリア", false, () => setDue(null))); sh.append(qd);
+    if (t.url) sh.append(Object.assign(el("a", "GitHubで開く ↗", "m-btn ghost m-link"), { href: t.url, target: "_blank", rel: "noopener" }));
+    const close = el("button", "とじる", "m-btn ghost"); close.type = "button"; close.style.marginTop = "10px"; close.style.width = "100%"; close.addEventListener("click", closeSheet); sh.append(close);
+  });
+}
+
+// クイック追加: タイトル・カテゴリ・初期列・期限(最小入力)。ホームの「＋タスク」からも使う
+async function openTaskAdd() {
+  if (!TK.state) { try { TK.state = await api("api/state"); } catch (e) { toast("タスク情報を読めません: " + e.message); return; } }
+  const S = TK.state;
+  openSheet((sh) => {
+    sh.append(el("div", "タスクを追加", "sheet-title"));
+    const f = el("form", null, "m-form"), msg = el("div", null, "m-note");
+    const title = input({ type: "text", maxlength: "200", placeholder: "例: モータドライバの発注", autocomplete: "off", required: "" });
+    const cat = select([["", "未分類"], ...S.categories.map((c) => [c, c])], TK.cat !== "all" && TK.cat !== "none" ? TK.cat : "");
+    const col = select(S.statuses.filter((s) => !W.same(s, "done")).map((s) => [s, s]), "Todo");
+    const due = input({ type: "date" });
+    const qd = el("div", null, "m-chips"); for (const [lab, n] of [["今日", 0], ["明日", 1], ["+1週", 7]]) qd.append(chipBtn(lab, false, () => { due.value = dayStr(n); }));
+    const go = el("button", "追加する", "m-btn"), cancel = el("button", "やめる", "m-btn ghost"); cancel.type = "button"; cancel.addEventListener("click", closeSheet);
+    const act = el("div", null, "actions"); act.append(go, cancel);
+    f.append(field("タイトル", title), field("カテゴリ", cat), field("初期列", col), field("期限(任意)", due), qd, msg, act);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault(); const t = title.value.trim(); if (!t) { msg.textContent = "タイトルを入力してください"; return; }
+      go.disabled = true; msg.textContent = "追加中…";
+      const r = await postJson("api/tasks", { title: t, category: cat.value || null, status: col.value, due: due.value || null });
+      if (!r.ok) { msg.textContent = "失敗: " + errOf(r); go.disabled = false; return; }
+      closeSheet(); toast(`「${r.json.task.title}」を ${r.json.task.status} に追加しました` + (r.json.warnings && r.json.warnings.length ? "(一部未設定)" : ""));
+      TK.col = r.json.task.status; if (tab === "tasks") loadTasksPage(true); else { fetchInto("state", "api/state").then(() => tab === "home" && renderHome()); TK.state = null; }
+    });
+    sh.append(f); setTimeout(() => title.focus(), 50);
+  });
+}
+$("m-fab").addEventListener("click", () => openTaskAdd());
+// 既存の ぼうけん/リスト/マップ から戻る導線(既存ファイルは変更せず、ここで差し込む)
+(() => { const back = el("button", "← タスクボードへ戻る", "m-back"); back.type = "button"; back.addEventListener("click", () => setTab("tasks")); const app = $("tasks-app"); app.insertBefore(back, app.firstChild); })();
+
 // ======================================================= 起動
 (() => {
   // 起動時はホームから。ただし ?mode=(ぼうけん等の既存の直接指定)や ?tab= があればそれに従う(既存の導線を壊さない)
   const sp = new URLSearchParams(location.search);
-  setTab(sp.get("tab") || (sp.has("mode") ? "tasks" : "home"));
+  setTab(sp.get("tab") || (sp.has("mode") ? "game" : "home"));
 })();
