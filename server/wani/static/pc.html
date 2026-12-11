@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ワニ博士 PC</title>
+<link rel="stylesheet" href="pc.css?v=5">
+</head>
+<body>
+<header class="ribbon">
+  <div class="brand">🐊 ワニ博士</div>
+  <nav class="tabs" role="tablist" aria-label="画面">
+    <a href="#tasks" data-view="tasks" role="tab">タスク</a>
+    <a href="#money" data-view="money" role="tab">お金</a>
+    <a href="#sleep" data-view="sleep" role="tab">睡眠</a>
+    <a href="#connections" data-view="connections" role="tab">接続</a>
+  </nav>
+  <!-- 画面幅に余裕があるときだけ表示(pc.css) -->
+  <div class="summary" id="summary" aria-label="要約"></div>
+  <a class="phone-link" href="./">スマホUI</a>
+</header>
+
+<main>
+  <!-- ======== タスク ======== -->
+  <section class="view" id="view-tasks" hidden>
+    <div class="card">
+      <h2>タスク <span class="muted" id="tasks-meta"></span></h2>
+      <div id="tasks-body"></div>
+    </div>
+  </section>
+
+  <!-- ======== お金 ======== -->
+  <section class="view" id="view-money" hidden>
+    <div class="card">
+      <h2>お金 <span id="money-empty" class="muted" hidden>(口座が未登録です。下の「登録」から追加)</span></h2>
+      <div id="sync-banner" class="banner" hidden></div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="label">確定支出控除後残高 <span class="hint" title="現在の実残高から、確定済み・未精算の支出をすべて引いた保守的な値。将来収入・定期イベントは含めない">?</span></div>
+          <div class="value" id="m-cons">—</div>
+          <div class="sub" id="m-actual">実残高 —</div>
+        </div>
+        <div class="metric">
+          <div class="label">予測残高(<span id="m-sel-date">—</span>)</div>
+          <div class="value" id="m-sel">—</div>
+          <div class="sub">発生日順に積んだ「その日に持っているはずの額」</div>
+        </div>
+        <div class="metric">
+          <div class="label">期間中の最低予測残高</div>
+          <div class="value" id="m-min">—</div>
+          <div class="sub" id="m-min-date">—</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label>期間
+          <select id="c-days"><option>30</option><option>60</option><option selected>90</option><option>180</option><option>365</option></select> 日
+        </label>
+        <label class="grow">日付 <input type="range" id="c-slider" min="0" max="90" value="0">
+          <input type="date" id="c-date"></label>
+        <label><input type="checkbox" id="t-income" checked> 収入予定</label>
+        <label><input type="checkbox" id="t-recurring" checked> 定期イベント</label>
+        <label><input type="checkbox" id="t-planned" checked> 計画支出</label>
+        <label><input type="checkbox" id="t-reimb"> 立替見込み</label>
+      </div>
+
+      <div id="chart-wrap">
+        <svg id="chart" height="260" role="img" aria-label="予測残高グラフ"></svg>
+        <div id="tip" class="tip" hidden></div>
+      </div>
+      <p id="warn" class="warn" hidden></p>
+
+      <div class="two">
+        <div>
+          <h3>口座別(選択日)</h3>
+          <table id="acct-table"><thead></thead><tbody></tbody></table>
+        </div>
+        <div>
+          <h3>期間内のイベント <span class="muted">(<span id="ev-count">0</span>件)</span></h3>
+          <div class="scroll"><table id="ev-table"><thead><tr><th>日付</th><th>内容</th><th class="r">増減</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+
+      <details class="forms">
+        <summary>登録(口座・残高・イベント・定期イベント)</summary>
+        <form id="f-account"><b>口座</b>
+          <input name="name" placeholder="名前" required>
+          <select name="kind"><option value="bank">銀行</option><option value="card">カード</option><option value="cash">現金</option><option value="other">その他</option></select>
+          <input name="closing_day" type="number" min="1" max="31" placeholder="締め日(カード)">
+          <input name="payment_day" type="number" min="1" max="31" placeholder="引落日(カード)">
+          <select name="payment_account_id" class="acct-select"><option value="">引落口座(カード)</option></select>
+          <details class="adv"><summary>詳細設定</summary>
+            <label>最低限残したい金額(円・任意) <input name="safety_level" type="number" min="0" placeholder="0"></label></details>
+          <button>追加</button></form>
+        <form id="f-snapshot"><b>残高スナップショット</b>
+          <select name="account_id" class="acct-select" required></select>
+          <input name="as_of" type="date" required><input name="amount" type="number" placeholder="残高(円)" required>
+          <button>登録</button></form>
+        <form id="f-event"><b>イベント</b>
+          <select name="kind"><option value="expense">支出</option><option value="income">収入</option><option value="reimbursement">立替見込み</option><option value="transfer">振替</option></select>
+          <select name="status"><option value="committed">確定</option><option value="planned">計画/予定</option><option value="settled">決済済み</option></select>
+          <input name="title" placeholder="内容" required><input name="amount" type="number" min="1" placeholder="金額(円)" required>
+          <select name="account_id" class="acct-select"><option value="">口座/振替元</option></select>
+          <select name="to_account_id" class="acct-select"><option value="">振替先</option></select>
+          <select name="card_account_id" class="acct-select"><option value="">カード(カード購入のみ)</option></select>
+          <label>確定日 <input name="committed_at" type="date"></label><label>入出金日 <input name="cashflow_at" type="date"></label>
+          <button>登録</button></form>
+        <form id="f-recurring"><b>定期イベント</b> <span class="muted">(金額が固定のものだけ。変動するものは計画支出で)</span>
+          <input name="title" placeholder="例: 家賃" required>
+          <select name="kind"><option value="expense">支出</option><option value="income">収入</option></select>
+          <input name="amount" type="number" min="1" placeholder="固定額(円)" required>
+          <select name="account_id" class="acct-select" required></select>
+          <input name="day_of_month" type="number" min="1" max="31" placeholder="毎月何日" required>
+          <label>開始 <input name="start_date" type="date" required></label>
+          <button>追加</button></form>
+        <p id="form-msg" class="muted"></p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ======== 睡眠 ======== -->
+  <section class="view" id="view-sleep" hidden>
+    <div class="card">
+      <h2>睡眠 <span class="muted" id="sl-meta"></span></h2>
+      <div id="sl-off" class="banner" hidden>睡眠データを読めません(health-receiver が未接続)。</div>
+      <div class="sl-top">
+        <div class="sl-ring" id="sl-ring"><svg viewBox="0 0 120 120" width="150" height="150"><circle cx="60" cy="60" r="50" class="sl-track"/><circle cx="60" cy="60" r="50" class="sl-arc" id="sl-arc" transform="rotate(-90 60 60)"/></svg><div class="sl-ring-text"><div class="sl-big" id="sl-last">—</div><div class="muted" id="sl-last-sub">昨夜</div></div></div>
+        <div class="sl-facts">
+          <div class="metric"><div class="label">就寝 → 起床</div><div class="value" id="sl-times">—</div></div>
+          <div class="metric"><div class="label">睡眠負債(必要量との差)</div><div class="value" id="sl-debt">—</div></div>
+          <div class="metric"><div class="label">今夜の推奨就寝</div><div class="value" id="sl-rec">—</div></div>
+          <div class="metric"><div class="label">起床ランク</div><div class="value" id="sl-rank">—</div></div>
+        </div>
+      </div>
+      <h3 class="sl-h" id="sl-hyp-title">昨夜のステージ</h3>
+      <div id="sl-hyp-wrap"><svg id="sl-hyp" height="170"></svg><div class="sl-tip" id="sl-hyp-tip" hidden></div></div>
+      <div class="sl-legend" id="sl-legend"></div>
+    </div>
+    <div class="card">
+      <h2>週の睡眠時間 <span class="muted" id="sl-avg"></span></h2>
+      <div id="sl-chart-wrap"><svg id="sl-chart" height="220"></svg><div class="sl-tip" id="sl-tip" hidden></div></div>
+      <div class="sl-legend" id="sl-legend2"></div>
+    </div>
+    <div class="card">
+      <h2>傾向 <span class="muted">(起床日ベース)</span></h2>
+      <table><thead><tr><th>期間</th><th>夜数</th><th>平均睡眠</th><th>就寝(中央値)</th><th>起床(中央値)</th><th>深い睡眠</th></tr></thead><tbody id="sl-stats"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ======== 接続 ======== -->
+  <section class="view" id="view-connections" hidden>
+    <div class="card">
+      <h2>接続</h2>
+      <p class="muted">取り込み経路の状態を確認します。<b>パスワードやトークンなどの認証情報はこの画面では預かりません。</b>
+        銀行・カード・証券・Amazon は個人向けの公式APIが無いことが多いため、通知メール・CSV・手動入力・Muse経由の同期を組み合わせます。</p>
+      <table id="conn-table"><thead><tr><th>接続</th><th>取り込み方法</th><th>状態</th><th>最終同期</th><th>再認証</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+</main>
+<script src="pc.js?v=4"></script>
+</body>
+</html>

@@ -372,6 +372,9 @@ services:
       - GITHUB_STATUS_FIELD_NAME=${GITHUB_STATUS_FIELD_NAME:-Status}
     volumes:
       - /mnt/data/ai/wani:/app/data
+      # 睡眠タブ用: health-receiverのDBとbin/(集計ロジック)をread-onlyで読む
+      - /mnt/data/ai/health-receiver:/health:ro
+      - ./health-receiver/bin:/app/health_bin:ro
       # 3Bot共通のユーザープロフィール/大日程(リポジトリ内の単一ソース。read-only)
       - ./context/profile.md:/app/profile.md:ro
       # 大日程(major_events)と週次蒸留した学習メモ(learned_prefs.md)を朝の作戦会議の

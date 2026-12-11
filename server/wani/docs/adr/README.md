@@ -1,0 +1,27 @@
+# ADR (Architecture Decision Records)
+
+wani の設計判断のうち、**後から理由を追う価値があるもの**だけを残す。正本はこのリポジトリ内の ADR
+(GitHub issue #4 のコメントには要約とここへの参照だけを置く)。小さな実装判断(変数名、軽微な仕様の補完など)は
+ADR にせず、コードのコメントか `docs/money-implementation.md` に書く。
+
+## 一覧
+
+| # | タイトル | Status |
+|---|---|---|
+| [0001](0001-extend-fastapi-add-sqlite-and-pc-ui.md) | wani を作り直さず FastAPI を拡張し、SQLite と PC 向け UI を追加する | Accepted |
+| [0002](0002-two-balance-metrics.md) | 金銭は「確定支出控除後残高」と「日付別予測残高」を分ける | Accepted |
+| [0003](0003-account-money-first-no-moneyforward-dependency.md) | マネーフォワードME だけに依存せず、口座関連金銭を先に実装しポイントは拡張にする | Accepted |
+| [0004](0004-snapshot-is-the-balance-baseline.md) | 残高スナップショットを基準にし、`cashflow_at` が基準日以前のイベントは数えない | Accepted (Claude判断・本人未確認) |
+| [0005](0005-import-dedup-keep-and-count-uncertain.md) | 取り込みの重複は「確実なら統合、不確実なら残して数える(確認待ち)」 | Accepted (Claude判断・本人未確認) |
+| [0006](0006-no-credential-scraping-use-notices-csv-manual-muse.md) | 認証情報を預かるスクレイピングを標準経路にせず、通知メール・CSV・手動・Muse経由を組み合わせる | Accepted |
+| [0007](0007-fixed-amount-recurring-only-safety-level-optional.md) | 定期イベントは固定額のみ、安全水準は任意設定(初期値0円) | Accepted (ADR 0002 の一部を更新) |
+
+関連: [金銭要件](../money-requirements.md) / [金銭機能の実装メモ](../money-implementation.md) /
+[本人作業リスト](../user-actions.md)
+
+## 書き方
+- ファイル名: `NNNN-短い英語のslug.md`(連番、欠番を作らない)。1ファイル1判断。
+- 見出しは `Status / Context / Decision / Consequences`。日付(判断日)と、誰が決めたか(本人 / Claude)を書く。
+- Status: `Proposed` → `Accepted` → (後で覆すなら) `Superseded by NNNN`。覆すときは古いADRを消さず、新しいADRを足して Status だけ更新する。
+- 本人の指示で決まったものは「Accepted」、Claude が「そりゃそうする」「ベストプラクティス」で決めたものは
+  `Accepted (Claude判断・本人未確認)` とし、本人が不満なら変更する前提にする。
