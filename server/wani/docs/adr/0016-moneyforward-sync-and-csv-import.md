@@ -27,3 +27,8 @@
 - MFが `external_id` を持たない場合、内容が全く同じ行の連番に依存する(部分的な再送で件数がずれると稀に取りこぼし/重複が起こり得る)。外部IDを付けられるなら付ける。
 - カード返金は残高に反映しない(カードは支出イベントのみ。保守側)。確認待ちの解消UIは未実装(APIの `PATCH events/{id}` で `needs_review=false`)。
 - 未実装: Olive の口座+クレジットの自動紐づけ(MFで別口座として送る前提)、CSV の残高列からのスナップショット、確認待ちの画面、Gmail経路。
+
+## 追記(2026-12-11): Muse からの到達経路
+- Muse が `https://kokko-server-pavilion.tailed0412.ts.net:8443`(Tailscale Serve、SNI必須)を使えなかった(MagicDNS が引けない、IP直指定はTLS不可、8090 は 127.0.0.1 のみ)。
+- 対応: `tailscale serve --tcp=8090 tcp://127.0.0.1:8090` で **tailnet IP の 8090 にTCP転送**を追加。docker-compose のポート公開は変えない(tailnet IP が無い起動順でコンテナが起動失敗するのを避ける。compose には本人の未コミット変更もある)。
+  tailnet 内のみで、Funnel は無効、LAN側IPでは待ち受けない。アプリ認証が無い前提(ADR 0001)は変わらないため、**tailnet に入れる端末はこの書き込みAPIを叩ける**。Muse 以外にも広げたくなければ Tailscale の ACL で 100.95.62.66:8090 を制限する(本人作業)。

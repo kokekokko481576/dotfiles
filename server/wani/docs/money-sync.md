@@ -4,10 +4,17 @@ Muse 向けの仕様書。設計判断は [ADR 0016](adr/0016-moneyforward-sync-
 この文書にも秘密情報は書かない(URLはtailnet内のみ到達可能で、アプリ認証は無い。ADR 0001)。
 
 ## 到達URL
-| 用途 | URL |
-|---|---|
-| tailnet 経由(スマホ・Muse が別端末の場合) | `https://kokko-server-pavilion.tailed0412.ts.net:8443/api/money/...` |
-| サーバー本体から(Muse が同一ホストの場合) | `http://127.0.0.1:8090/api/money/...` |
+**Muse は次を使う(推奨・名前解決も TLS も不要)**: `http://100.95.62.66:8090/api/money/...`
+tailnet 内のみ。通信は Tailscale(WireGuard)で暗号化されるため http でよい。公開インターネットには出していない(Funnel 無効、LAN側IPでも待ち受けない)。
+
+| 用途 | URL | 備考 |
+|---|---|---|
+| **Muse(tailnet端末)** | `http://100.95.62.66:8090/api/money/...` | Tailscale の TCP 転送(`tailscale serve --tcp=8090`)。名前解決不要 |
+| tailnet・HTTPS(ホスト名必須) | `https://kokko-server-pavilion.tailed0412.ts.net:8443/api/money/...` | MagicDNS が引けること、**TLSのSNIにホスト名を渡せること**が必要。IP直指定(`https://100.95.62.66:8443`)は TLS エラーになる |
+| サーバー本体から | `http://127.0.0.1:8090/api/money/...` | |
+
+`100.95.62.66` はこのサーバー(kokko-server-pavilion)のtailnet IP。変わった場合は `tailscale ip -4` で確認する。
+サーバー側設定(リポジトリ外・tailscaled が保持し再起動後も残る): `sudo tailscale serve --bg --tcp=8090 tcp://127.0.0.1:8090`。止めるには `sudo tailscale serve --tcp=8090 off`。
 
 ヘッダー: `Content-Type: application/json` と `X-Wani-Actor: muse`(監査ログの記録者。他のヘッダー・認証は不要)。
 
