@@ -4,14 +4,12 @@
 終わったらチェックを付ける。判断の背景は [adr/](adr/README.md)。
 
 ## A. 本番に反映する(コミット・デプロイ)
-2026-12-11 時点の状況: 本人の指示で 2 コミット作成済み(`cb5e6e4` health-receiver、`edebb2f` wani のお金・睡眠・接続一覧)。**push はしていない**。
-本番の wani コンテナは、活動タブまでを含む最新の作業ツリーでビルド・起動済み(本人の指示による)。
-- [ ] 未コミット分を確認してコミットする(活動表示と今回のドキュメント):
-  - 活動: `src/activity_api.py` `tests/test_activity.py` `static/pc.css` `pc.html` `pc.js`、`src/main.py` の活動ルーター登録(import と `include_router`)
-  - ドキュメント: `docs/adr/0008-*.md` `docs/adr/README.md` `docs/health-display.md` `docs/user-actions.md` `docs/money-implementation.md` `README.md`
-  - `server/docker-compose.yml` と `server/wani/src/main.py` には、本リストの作業と無関係な未コミット差分(litellm・searxng 等、`LLM_MODEL`)が混ざっている。**混ぜずに `git add -p` で分ける**
-- [ ] push するか決める(現状はローカルのみ)。
-- [ ] 動作確認: `https://kokko-server-pavilion.tailed0412.ts.net:8443/pc.html`(PC。タスク/お金/睡眠/活動/接続)と、スマホ UI(従来の URL)が従来どおり動くこと。
+2026-12-11 時点の状況: ローカルコミット済み(**push はしていない**)。本番の wani コンテナは、スマホ UI を含む最新の作業ツリーで再ビルド・再起動済み。
+- [ ] push するか決める(現状はローカルのみ)。コミットは機能ごとに分けてある(`git log --oneline` 参照: health-receiver / wani お金・睡眠 / 活動 / 睡眠・活動 docs / スマホ UI / スマホ docs)。
+- [ ] **コミットしていない既存の変更が残っている**(本リストの作業とは無関係。混ぜていない):
+  - `server/wani/src/main.py` の `LLM_MODEL` 既定値の変更(`gemini-2.5-flash-vertex` → `GPT-OSS:20B-ollama-thirdwave`、本人が以前から持つ変更)
+  - `server/docker-compose.yml`(litellm・searxng・butler 等)、`server/ai/` `server/litellm/` `server/task-agent/` `server/plan/` `server/.env.example`、`server/searxng/`
+- [ ] 動作確認: PC `https://kokko-server-pavilion.tailed0412.ts.net:8443/pc.html`、スマホ(従来の URL。下の G を参照)。
 - 初回起動で `/mnt/data/ai/wani/wani.db` は作成済み(コンテナは現状 root 実行)。
 
 ## B. 実データを入れる(本人だけが知っている情報)
@@ -54,9 +52,18 @@
 - [ ] **心拍の受信停止の調査**: Mi Fitness 由来の心拍が 2026-11-27 06:34 で止まっている。Mi Fitness の Health Connect 書き込み許可(心拍)、
   HC Webhook の送信対象に心拍が入っているか、を確認する。SpO2・HRV・運動セッションも未受信(同じ確認で一緒に見る)
 - [ ] **歩数の目安**: 歩数リングの 8,000 歩は仮の値(`src/activity_api.py` の `STEP_GOAL`)。変えたい値を決める
-- [ ] **活動分のコミット/push**: 上記 A のとおり。活動表示(`activity_api.py` ほか)は未コミット
-- [ ] **`LLM_MODEL` の未コミット変更**: `src/main.py` の既定値(`gemini-2.5-flash-vertex` → `GPT-OSS:20B-ollama-thirdwave`)は本人が以前から持つ変更で、
-  睡眠・活動のコミットには含めていない。意図したものか確認し、別コミットにするか決める
-- [ ] **スマホ表示の要否**: 睡眠・活動をスマホ UI(`index.html`)に出すか決める(案: ホームに昨夜の睡眠を1行)。現状は PC 画面のみ
+- [ ] **活動分の push**: 活動表示はローカルコミット済み(push は A のとおり未実施)
+- [ ] **`LLM_MODEL` の未コミット変更**: A のとおり。睡眠・活動・スマホ UI のコミットには含めていない。意図したものか確認し、別コミットにするか決める
+- [x] スマホ表示の要否: 本人指示でスマホ UI に実装済み([ADR 0009](adr/0009-mobile-ui-bottom-tabs-keep-legacy-task-app.md))。確認は下の G
 - [ ] ADR 0008 の確認(Claude 判断。不満があれば変更): 専用テーブルを持たず read-only で参照する方式でよいか
+
+## G. スマホ UI(実機確認と判断)
+背景は [ADR 0009](adr/0009-mobile-ui-bottom-tabs-keep-legacy-task-app.md) と [mobile-ui.md](mobile-ui.md)。
+- [ ] **Pixel 7a 実機で確認**: PWA/TWA でホーム→各タブ、予測グラフ・ステージ・棒グラフのドラッグ/タップ、登録シート、ボトムナビの位置(ジェスチャーバーとの干渉)。
+  更新が反映されない場合は、アプリを完全に閉じて開き直す(Service Worker のキャッシュ版を `wani-v13` に上げてある)。TWA の APK 再ビルドは不要(同じ URL を開くため)
+- [ ] **起動時の画面**: 従来は起動直後にぼうけんが出ていたが、今はホーム。元に戻したい(起動時はタスクタブ)なら指示する(`mobile.js` 末尾の既定タブを変えるだけ)
+- [ ] **打刻の仕様**: 何を打刻するか(作業開始/終了・出退勤・服薬など)が未定のため未実装。Muse と相談して決める
+- [ ] ダークモード・横向き・iOS での見え方の確認(開発環境では未確認)
+- [ ] ADR 0009 の確認(Claude 判断。不満があれば変更): ボトムタブ構成、口座/スナップショットの登録を PC のみにしたこと
+- 参考(従来から): 口座・残高スナップショット・定期支出の初期登録は B のとおり PC 画面で行う。Gmail OAuth・認証情報の保存は C のとおり未実装のまま
 

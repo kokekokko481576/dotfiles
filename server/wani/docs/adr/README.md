@@ -16,8 +16,9 @@ ADR にせず、コードのコメントか `docs/money-implementation.md` に�
 | [0006](0006-no-credential-scraping-use-notices-csv-manual-muse.md) | 認証情報を預かるスクレイピングを標準経路にせず、通知メール・CSV・手動・Muse経由を組み合わせる | Accepted |
 | [0007](0007-fixed-amount-recurring-only-safety-level-optional.md) | 定期イベントは固定額のみ、安全水準は任意設定(初期値0円) | Accepted (ADR 0002 の一部を更新) |
 | [0008](0008-health-data-read-only-from-health-receiver-sqlite.md) | 睡眠・活動は health-receiver の SQLite を正とし、wani は読み取り専用で参照する(専用テーブルなし、障害時は他機能を止めない) | Accepted (Claude判断・本人未確認) |
+| [0009](0009-mobile-ui-bottom-tabs-keep-legacy-task-app.md) | スマホUIはボトムタブ(ホーム/タスク/お金/健康/接続)で拡張し、既存のタスクアプリはそのまま残す | Accepted (Claude判断・本人未確認) |
 
-関連: [金銭要件](../money-requirements.md) / [金銭機能の実装メモ](../money-implementation.md) / [睡眠・活動表示の実装メモ](../health-display.md) /
+関連: [金銭要件](../money-requirements.md) / [金銭機能の実装メモ](../money-implementation.md) / [睡眠・活動表示の実装メモ](../health-display.md) / [スマホUIの実装メモ](../mobile-ui.md) /
 [本人作業リスト](../user-actions.md)
 
 ## 書き方
