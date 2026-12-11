@@ -27,3 +27,4 @@ ADR にせず、コードのコメントか `docs/money-implementation.md` に�
 - Status: `Proposed` → `Accepted` → (後で覆すなら) `Superseded by NNNN`。覆すときは古いADRを消さず、新しいADRを足して Status だけ更新する。
 - 本人の指示で決まったものは「Accepted」、Claude が「そりゃそうする」「ベストプラクティス」で決めたものは
   `Accepted (Claude判断・本人未確認)` とし、本人が不満なら変更する前提にする。
+| [0010](0010-task-board-ui-wip-limits-and-daily-capacity.md) | タスクUIを列ボード+状態遷移ボタンに作り直し、In Progress上限と「今日の目安」を入れる | Accepted (Claude判断・本人未確認) |
