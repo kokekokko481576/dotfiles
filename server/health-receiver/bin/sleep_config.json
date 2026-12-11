@@ -1,0 +1,23 @@
+{
+  "db_path": "/mnt/data/ai/health-receiver/health_connect.sqlite",
+  "state_path": "/mnt/data/ai/health-receiver/advice_state.json",
+  "person": "koichiro",
+  "origin": "com.xiaomi.wearable",
+
+  "target_wake": "08:00",
+  "sleep_latency_min": 15,
+  "default_need_sleep_min": 450,
+  "min_sessions_for_estimate": 10,
+  "need_sleep_clamp_min": [360, 540],
+
+  "late_wake_threshold_min": 30,
+  "late_streak_days": 3,
+  "feedback_step_min": 15,
+  "feedback_max_adjust_min": 60,
+
+  "rank_big_win_margin_min": 60,
+  "rank_out_margin_min": 60,
+
+  "min_main_sleep_min": 120,
+  "min_nights_for_stats": 3
+}
