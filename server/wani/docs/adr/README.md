@@ -33,3 +33,4 @@ ADR にせず、コードのコメントか `docs/money-implementation.md` に�
 | [0013](0013-review-requested-pr-sync-to-board.md) | レビューすべきPRだけをProjectへ同期し、PRカードとPR詳細(レビュー・コミット・ファイル・チェック)をボードに出す | Accepted (Claude判断・本人未確認) |
 | [0014](0014-category-checkbox-filter-and-not-search.md) | カテゴリ絞り込みをチェックボックス式にし、検索にNOT(除外)を入れる。初期状態は「バイト以外」 | Accepted (Claude判断・本人未確認) |
 | [0015](0015-white-base-ui.md) | UIを白ベース固定にする(背景は極薄グレー、カード/列は白、境界線と影で区切る。ダークは廃止) | Accepted (Claude判断・本人未確認) |
+| [0016](0016-moneyforward-sync-and-csv-import.md) | 口座連携はMuse経由のマネーフォワードME同期+CSV取り込み(予備)で行い、認証情報は預からない。二重計上防止・冪等・鮮度表示 | Accepted (Claude判断・本人未確認) |

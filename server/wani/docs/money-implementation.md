@@ -10,6 +10,9 @@
 | `src/money.py` | 計算(DB に触れない純粋関数): 確定支出控除後残高、日付別予測、定期イベント展開、カード引き落とし日 |
 | `src/money_repo.py` | DB アクセス、バリデーション、取り込み(重複照合)、同期状態、監査ログ |
 | `src/money_api.py` | `/api/money/*` ルーター(`main.py` から `include_router`) |
+| `src/money_ingest.py` | 口座連携の取り込み: MF同期、口座の対応付け、冪等・統合・除外、口座別の鮮度(ADR 0016) |
+| `src/csv_import.py` | CSVの解析(文字コード・区切り・ヘッダー・列対応)とプレビュー/取り込み |
+| `static/money-sync.js` `.css` | 口座ごとの同期状態カードとCSV取り込みUI(PC・スマホ共通) |
 | `static/pc.html` `pc.js` `pc.css` | PC 向け画面(`<アプリURL>/pc.html`)。リボンで「タスク / お金 / 睡眠 / 活動 / 接続」を切替(睡眠・活動は [health-display.md](health-display.md))、予測グラフはホバーで吹き出し、幅に余裕があるときだけ要約を表示。スマホ UI は [mobile-ui.md](mobile-ui.md)(ホーム/タスク/お金/健康/接続のボトムタブ。お金の確認とクイック登録に対応) |
 | `tests/` | pytest(一時 DB を使用。本番 DB・実データには触れない) |
 
@@ -19,6 +22,11 @@
 状態 planned・committed・settled・cancelled)/ `recurring_events`(**固定額のみ**、月次。変動するものは登録不可、ADR 0007)/
 `event_sources`(`(source, source_id)` 一意 = 重複取り込み防止キー)/ `sync_states` / `connections`(接続の状態のみ。**認証情報の列は持たない**、v2)/ `audit_log`。
 同じ定期イベントの同じ回に確定イベントを 2 つ持てない部分一意インデックスあり。
+
+## 口座連携(ADR 0016 / [money-sync.md](money-sync.md))
+- マイグレーション v3: `account_links`(取得元の口座キー↔口座、口座ごとの同期状態)、`ignored_txns`(カード引落・振替・返金)。
+- API: `POST ingest/moneyforward[?dry_run]`、`GET sources`、`POST sync/{source}`(失敗・再認証の通知)、`GET csv/profiles`、`POST csv/preview`、`POST csv/import`。
+- テスト: `tests/test_money_sync.py`(架空データ)。
 
 ## API(`/api/money`)
 - `GET/POST accounts`、`POST snapshots`、`GET balances`

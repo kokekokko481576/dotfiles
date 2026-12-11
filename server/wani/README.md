@@ -21,6 +21,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ## ドキュメント
 - [金銭機能 要件(確定仕様)](docs/money-requirements.md) — 関連 issue: kokekokko481576/dotfiles#4
 - [金銭機能 実装メモ](docs/money-implementation.md) — ファイル構成、API、テスト、未実装
+- [口座連携(MF同期・CSV取り込み)](docs/money-sync.md) — Muse向けの同期API仕様・CSV。関連 issue: dotfiles#10 / #11
 - [スマホUI 実装メモ](docs/mobile-ui.md) — ボトムタブ構成、使うAPI、確認結果、残課題(設計判断は [ADR 0009](docs/adr/0009-mobile-ui-bottom-tabs-keep-legacy-task-app.md))
 - [タスクボード 実装メモ](docs/task-board.md) — 列の意味・上限・目安の計算・レビュー依頼PRの同期・絞り込み(チェックボックス/NOT検索)・API・確認結果(設計判断は [ADR 0010](docs/adr/0010-task-board-ui-wip-limits-and-daily-capacity.md)・[ADR 0011](docs/adr/0011-task-board-drag-only-and-detail-peek.md)・[ADR 0012](docs/adr/0012-github-detail-readonly-and-mobile-horizontal-board.md)・[ADR 0013](docs/adr/0013-review-requested-pr-sync-to-board.md)・[ADR 0014](docs/adr/0014-category-checkbox-filter-and-not-search.md))
 - [睡眠・活動表示 実装メモ](docs/health-display.md) — データの流れ、API、計算方法、残課題(設計判断は [ADR 0008](docs/adr/0008-health-data-read-only-from-health-receiver-sqlite.md))
