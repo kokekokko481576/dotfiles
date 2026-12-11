@@ -29,6 +29,7 @@ import github_tasks
 import money_api
 import sleep_api
 import activity_api
+import task_rules
 import mood
 import store
 
@@ -148,10 +149,21 @@ def fetch_today_events() -> list[dict]:
 
 class StatusUpdate(BaseModel):
     status: str
+    # 新しいタスクUI用。check_wip=true のときだけ In Progress 上限を確認し、超えるなら409を返す。
+    # force=true なら警告を承知のうえで実行する。どちらも省略時は従来どおり(Discord/butler-bot互換)
+    check_wip: bool = False
+    force: bool = False
 
 
 class TaskCreate(BaseModel):
     title: str
+    category: str | None = None   # カテゴリ(Projectの単一選択フィールド)
+    status: str | None = None     # 初期列(省略時Todo)
+    due: str | None = None        # YYYY-MM-DD
+
+
+class TaskCategory(BaseModel):
+    category: str | None = None   # nullでクリア
 
 
 class TaskMove(BaseModel):
@@ -192,6 +204,10 @@ def _snapshot(fresh: bool = False) -> dict:
         # GitHub側の失敗(権限不足・ネットワーク等)でもアプリ自体は動かし、
         # エラーバナーで理由を見せる
         tasks, statuses, error = [], github_tasks.MOCK_STATUSES, str(e)
+    try:
+        categories = source.category_names()
+    except Exception:
+        categories = []
     return {
         "mock": source.mock,
         "error": error,
@@ -199,6 +215,8 @@ def _snapshot(fresh: bool = False) -> dict:
         "progress": _progress(tasks),
         "tasks": tasks,
         "statuses": statuses,
+        "categories": categories,
+        "rules": task_rules.RULES,
         "events": _events_view(now),
         "todos": _todos_view(now),
         "today": store.load_today(now.strftime("%Y-%m-%d")),
@@ -510,8 +528,13 @@ def get_state(fresh: bool = False):
 @app.post("/api/tasks")
 def create_task(body: TaskCreate):
     """タスク(Draft item)を追加する。PWAの+ボタンとbutler-botのcreate_taskが使う。"""
+    if body.due:
+        try:
+            datetime.strptime(body.due, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="dueはYYYY-MM-DD形式で指定してください")
     try:
-        result = source.create_task(body.title)
+        result = source.create_task(body.title, body.category, body.status, body.due)
     except Exception as e:
         log.exception("タスク追加に失敗")
         raise HTTPException(status_code=502, detail=str(e))
@@ -553,6 +576,14 @@ def update_due(item_id: str, body: TaskDue):
 
 @app.post("/api/tasks/{item_id}/status")
 def update_status(item_id: str, body: StatusUpdate):
+    if body.check_wip and not body.force:
+        try:
+            warn = task_rules.wip_check(source.list_tasks(), item_id, body.status)
+        except Exception as e:
+            log.exception("WIP確認に失敗")
+            raise HTTPException(status_code=502, detail=str(e))
+        if warn:
+            raise HTTPException(status_code=409, detail=warn)
     try:
         result = source.update_status(item_id, body.status)
     except Exception as e:
@@ -591,6 +622,51 @@ def update_status(item_id: str, body: StatusUpdate):
         "event": event,
         "mood": mood.summary(state, now),
     }
+
+
+@app.post("/api/tasks/{item_id}/category")
+def update_category(item_id: str, body: TaskCategory):
+    """カテゴリ(Projectの単一選択フィールド)を設定・クリアする。"""
+    try:
+        result = source.update_category(item_id, body.category)
+    except Exception as e:
+        log.exception("カテゴリの更新に失敗")
+        raise HTTPException(status_code=502, detail=str(e))
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
+def _manual_daily_default() -> float | None:
+    """実績が足りない間の暫定値(任意。環境変数 WANI_DAILY_TARGET_DEFAULT、例 3)。未設定なら使わない。"""
+    try:
+        v = float(os.environ.get("WANI_DAILY_TARGET_DEFAULT", "").split("#")[0].strip() or 0)
+    except ValueError:
+        return None
+    return v if v > 0 else None
+
+
+@app.get("/api/capacity")
+def get_capacity():
+    """今日やる件数の目安。計算の根拠(method)も返す。睡眠データが読めなくても目安は出す。"""
+    now = datetime.now()
+    sleep = None
+    try:
+        d = sleep_api.build_summary(days=1)
+        n = d["nights"][-1]
+        if n["total_min"] is not None:
+            sleep = {"total_min": n["total_min"], "need_min": d["need_sleep_min"]}
+    except Exception:
+        sleep = None
+    try:
+        tasks = source.list_tasks()
+    except Exception:
+        tasks = []
+    try:
+        done_log = source.done_dates()
+    except Exception:
+        done_log = []
+    return task_rules.capacity(store.load_state().get("history", {}), now.date(), tasks, sleep, done_log, _manual_daily_default())
 
 
 # ユーザーがローカルに置いた画像(例: 公式ワニ博士のwani.png)の配信。

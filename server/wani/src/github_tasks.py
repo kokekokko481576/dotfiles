@@ -13,6 +13,7 @@ import logging
 import os
 import threading
 import time
+from datetime import datetime, timezone
 
 import requests
 
@@ -47,10 +48,13 @@ STATUS_FIELD_NAME = _env("GITHUB_STATUS_FIELD_NAME") or "Status"
 # 2つのDATEフィールドがあり、読み書きが別フィールドに割れると「保存したのに
 # 変わらない」事故になるため、名前で1つに固定する(無ければ最初のDATEフィールド)
 DUE_FIELD_NAME = _env("GITHUB_DUE_FIELD_NAME") or "期限"
+# カテゴリ(単一選択フィールド: バイト/研究/生活・趣味/ロボコン運営)。無ければカテゴリ機能は空で動く
+CATEGORY_FIELD_NAME = _env("GITHUB_CATEGORY_FIELD_NAME") or "カテゴリ"
 
 MOCK_MODE = not (GITHUB_TOKEN and PROJECT_OWNER and PROJECT_NUMBER)
 # ユーザーの実Projectと同じ並び(guide/13参照)。実モードではGitHubから取得した選択肢が使われる
 MOCK_STATUSES = ["waiting", "Todo", "In Progress", "Review", "Done", "wish list"]
+MOCK_CATEGORIES = ["バイト", "研究", "生活・趣味", "ロボコン運営"]
 
 _ITEMS_QUERY = """
 query($login: String!, $number: Int!, $after: String) {
@@ -67,6 +71,7 @@ query($login: String!, $number: Int!, $after: String) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id
+          updatedAt
           fieldValues(first: 20) {
             nodes {
               ... on ProjectV2ItemFieldSingleSelectValue {
@@ -81,12 +86,12 @@ query($login: String!, $number: Int!, $after: String) {
           }
           content {
             ... on Issue {
-              number title url state
+              number title url state updatedAt
               labels(first: 20) { nodes { name } }
               repository { nameWithOwner }
             }
             ... on PullRequest {
-              number title url prState: state
+              number title url prState: state updatedAt
               labels(first: 20) { nodes { name } }
               repository { nameWithOwner }
             }
@@ -171,6 +176,9 @@ class TaskSource:
         self._status_options: dict[str, str] = {}
         self._date_field_id = None    # DUE_FIELD_NAMEのDATEフィールド
         self._date_field_name = None  # 実際に使っているフィールド名
+        self._category_field_id = None
+        self._category_options: dict[str, str] = {}
+        self._done_log: list[str] = []   # Doneの項目の最終更新時刻(今日やる量の目安の実績に使う)
         if not self.mock:
             self._session = requests.Session()
             self._session.headers.update({
@@ -201,6 +209,22 @@ class TaskSource:
         if not self._status_options:
             self.list_tasks()
         return list(self._status_options)
+
+    def done_dates(self) -> list[str]:
+        """Doneにした日の近似(Done項目の最終更新時刻)。表示から除外したクローズ済みDoneも含む。"""
+        if self.mock:
+            return [t["updated_at"] for t in store.load_mock_tasks()
+                    if (t.get("status") or "").casefold() == "done" and t.get("updated_at")]
+        if self._cache is None:
+            self.list_tasks()
+        return list(self._done_log)
+
+    def category_names(self) -> list[str]:
+        if self.mock:
+            return MOCK_CATEGORIES
+        if self._cache is None:
+            self.list_tasks()
+        return list(self._category_options)
 
     # ---- 更新 ----
 
@@ -264,6 +288,35 @@ class TaskSource:
                 self._cache_at = 0.0
         return {"ok": True}
 
+    def update_category(self, item_id: str, category: str | None) -> dict:
+        """カテゴリ(単一選択フィールド)を設定またはクリアする。"""
+        tasks = self.list_tasks()
+        task = next((t for t in tasks if t["item_id"] == item_id), None)
+        if task is None:
+            return {"ok": False, "error": f"item_id '{item_id}' が見つかりません"}
+        options = MOCK_CATEGORIES if self.mock else list(self._category_options)
+        matched = None
+        if category:
+            matched = next((o for o in options if o.strip().casefold() == category.strip().casefold()), None)
+            if matched is None:
+                return {"ok": False, "error": f"'{category}' はカテゴリの選択肢にありません({options})"}
+        if self.mock:
+            task["category"] = matched
+            store.save_mock_tasks(tasks)
+            return {"ok": True, "task": task}
+        if self._category_field_id is None:
+            return {"ok": False, "error": "Projectにカテゴリのフィールドがありません"}
+        if matched:
+            self._graphql(_UPDATE_STATUS_MUTATION, {
+                "projectId": self._project_id, "itemId": item_id,
+                "fieldId": self._category_field_id, "optionId": self._category_options[matched]})
+        else:
+            self._graphql(_CLEAR_FIELD_MUTATION, {
+                "projectId": self._project_id, "itemId": item_id, "fieldId": self._category_field_id})
+        with self._lock:
+            self._cache_at = 0.0
+        return {"ok": True, "task": dict(task, category=matched)}
+
     def update_due(self, item_id: str, due: str | None) -> dict:
         """期限(日付フィールド)を設定またはクリアする。"""
         tasks = self.list_tasks()
@@ -289,41 +342,79 @@ class TaskSource:
             self._cache_at = 0.0
         return {"ok": True, "task": dict(task, due=due)}
 
-    def create_task(self, title: str) -> dict:
-        """Draft itemとしてタスクを追加し、作成されたtaskを返す。"""
+    def create_task(self, title: str, category: str | None = None, status: str | None = None,
+                    due: str | None = None) -> dict:
+        """Draft itemとしてタスクを追加し、作成されたtaskを返す。
+
+        category / status(初期列) / due は任意。追加後の個別設定に失敗しても、作られたタスクは
+        そのまま返し、失敗した項目は warnings に入れる(二重作成を避けるため全体は失敗にしない)。
+        """
         title = title.strip()
         if not title:
             return {"ok": False, "error": "タイトルが空です"}
         if len(title) > 200:
             return {"ok": False, "error": "タイトルが長すぎます(200文字まで)"}
 
+        statuses = MOCK_STATUSES if self.mock else None
+        if not self.mock:
+            self.list_tasks()  # project_id / 各フィールド情報を確保
+            statuses = list(self._status_options)
+        want_status = None
+        if status:
+            want_status = self._match_status(status, statuses)
+            if want_status is None:
+                return {"ok": False, "error": f"'{status}' はStatusの選択肢にありません({statuses})"}
+        cats = MOCK_CATEGORIES if self.mock else list(self._category_options)
+        want_cat = None
+        if category:
+            want_cat = next((o for o in cats if o.strip().casefold() == category.strip().casefold()), None)
+            if want_cat is None:
+                return {"ok": False, "error": f"'{category}' はカテゴリの選択肢にありません({cats})"}
+
         if self.mock:
             tasks = store.load_mock_tasks()
             item_id = f"mock-{max((int(t['item_id'].split('-')[1]) for t in tasks if t['item_id'].startswith('mock-')), default=0) + 1}"
             task = {"item_id": item_id, "number": None, "title": title, "url": "",
-                    "repo": "", "labels": [], "status": "Todo", "draft": True}
+                    "repo": "", "labels": [], "status": want_status or "Todo", "draft": True,
+                    "category": want_cat, "due": due, "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
             tasks.append(task)
             store.save_mock_tasks(tasks)
-            return {"ok": True, "task": task}
+            return {"ok": True, "task": task, "warnings": []}
 
-        self.list_tasks()  # project_id / statusフィールド情報を確保
         data = self._graphql(_ADD_DRAFT_MUTATION,
                              {"projectId": self._project_id, "title": title})
         item_id = data["addProjectV2DraftIssue"]["projectItem"]["id"]
-        # 新規DraftはStatus未設定なので明示的にTodoへ(選択肢に無ければ未設定のまま)
-        todo = self._match_status("Todo", list(self._status_options))
-        if todo:
-            self._graphql(_UPDATE_STATUS_MUTATION, {
-                "projectId": self._project_id,
-                "itemId": item_id,
-                "fieldId": self._status_field_id,
-                "optionId": self._status_options[todo],
-            })
+        warnings: list[str] = []
+        # 新規DraftはStatus未設定なので明示的に設定(指定なしはTodo。選択肢に無ければ未設定のまま)
+        target = want_status or self._match_status("Todo", statuses)
+        if target:
+            try:
+                self._graphql(_UPDATE_STATUS_MUTATION, {
+                    "projectId": self._project_id, "itemId": item_id,
+                    "fieldId": self._status_field_id, "optionId": self._status_options[target]})
+            except Exception as e:
+                warnings.append(f"初期列の設定に失敗: {e}")
+        if want_cat and self._category_field_id:
+            try:
+                self._graphql(_UPDATE_STATUS_MUTATION, {
+                    "projectId": self._project_id, "itemId": item_id,
+                    "fieldId": self._category_field_id, "optionId": self._category_options[want_cat]})
+            except Exception as e:
+                warnings.append(f"カテゴリの設定に失敗: {e}")
+        if due and self._date_field_id:
+            try:
+                self._graphql(_UPDATE_DATE_MUTATION, {
+                    "projectId": self._project_id, "itemId": item_id,
+                    "fieldId": self._date_field_id, "date": due})
+            except Exception as e:
+                warnings.append(f"期限の設定に失敗: {e}")
         with self._lock:
             self._cache_at = 0.0
         task = {"item_id": item_id, "number": None, "title": title, "url": "",
-                "repo": "", "labels": [], "status": todo or "Todo", "draft": True}
-        return {"ok": True, "task": task}
+                "repo": "", "labels": [], "status": target or "Todo", "draft": True,
+                "category": want_cat, "due": due if not any("期限" in w for w in warnings) else None,
+                "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        return {"ok": True, "task": task, "warnings": warnings}
 
     # ---- 内部 ----
 
@@ -364,6 +455,7 @@ class TaskSource:
         query = _ITEMS_QUERY % {"owner_field": owner_field}
 
         items: list[dict] = []
+        done_log: list[str] = []
         after = None
         while True:
             data = self._graphql(query, {
@@ -380,6 +472,9 @@ class TaskSource:
                 if field.get("name") == STATUS_FIELD_NAME and "options" in field:
                     self._status_field_id = field["id"]
                     self._status_options = {o["name"]: o["id"] for o in field["options"]}
+                elif field.get("name") == CATEGORY_FIELD_NAME and "options" in field:
+                    self._category_field_id = field["id"]
+                    self._category_options = {o["name"]: o["id"] for o in field["options"]}
                 elif field.get("dataType") == "DATE":
                     if field.get("name") == DUE_FIELD_NAME:
                         # 名前一致を最優先
@@ -398,16 +493,23 @@ class TaskSource:
                 closed = (not is_draft) and gh_state in ("CLOSED", "MERGED")
                 status_name = None
                 due = None
+                category = None
                 for fv in node["fieldValues"]["nodes"]:
                     if not fv:
                         continue
                     fname = fv.get("field", {}).get("name")
                     if fname == STATUS_FIELD_NAME:
                         status_name = fv.get("name")
+                    elif fname == CATEGORY_FIELD_NAME:
+                        category = fv.get("name")
                     elif "date" in fv and fname == self._date_field_name:
                         # 書き込み先と同じフィールドだけを期限として読む
                         # (「着手」など他のDATEフィールドは無視)
                         due = fv.get("date")
+                _upd = max(filter(None, [node.get("updatedAt"), content.get("updatedAt")]), default=None)
+                if (status_name or "").casefold() == "done" or (closed and not status_name):
+                    if _upd:
+                        done_log.append(_upd)
                 if closed:
                     # クローズ済み+Status=Doneは整理済みとして非表示(従来どおり)。
                     # クローズ済みなのにStatusがTodo等のまま(ボードの更新漏れ)は
@@ -426,6 +528,9 @@ class TaskSource:
                     "draft": is_draft,
                     "due": due,
                     "closed": closed,
+                    "category": category,
+                    # 最後に触れた時刻(Projectの項目 or issue本体の新しい方)。Status変更もitemの更新に含まれる
+                    "updated_at": max(filter(None, [node.get("updatedAt"), content.get("updatedAt")]), default=None),
                 })
 
             page_info = project["items"]["pageInfo"]
@@ -433,5 +538,6 @@ class TaskSource:
                 break
             after = page_info["endCursor"]
 
+        self._done_log = done_log
         log.info("GitHub Projectから%d件のopen issueを取得", len(items))
         return items
