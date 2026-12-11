@@ -2,10 +2,9 @@
    基準幅は Pixel 7a 相当(約412 CSS px)。横スクロールなし・タッチターゲット44px以上・safe-area対応。 */
 :root {
   --m-nav-h: 58px;
-  --m-red: #c0392b; --m-amber: #b9770e;
+  --m-red: #c0392b; --m-amber: #9a6200;
   --st-deep:#3b4cc0; --st-light:#7aa2e8; --st-rem:#b66fd6; --st-awake:#f0a04b;
 }
-@media (prefers-color-scheme: dark) { :root { --m-red:#ff7b6b; --m-amber:#f0b24a; } }
 
 html, body { overflow-x: hidden; }
 /* ボトムナビぶんの余白(既存の #tasks-app にも効かせる) */
@@ -26,7 +25,6 @@ body { padding-bottom: calc(var(--m-nav-h) + env(safe-area-inset-bottom)); }
 .m-nav button i { font-style: normal; font-size: 20px; line-height: 1; filter: grayscale(1); opacity: .7; }
 .m-nav button.active { color: var(--green-deep); }
 .m-nav button.active i { filter: none; opacity: 1; }
-@media (prefers-color-scheme: dark) { .m-nav button.active { color: var(--green); } }
 
 /* タスクタブ以外では既存アプリ本体を隠す(DOM と状態は残す) */
 body[data-tab]:not([data-tab="game"]) #tasks-app { display: none; }
@@ -45,13 +43,12 @@ body[data-tab="game"] #m-app { display: none; }
 .m-head h1 { font-size: 20px; letter-spacing: 1px; }
 .m-sub { font-size: 12px; color: var(--sub); }
 
-.m-card { background: var(--panel); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; }
+.m-card { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 14px; padding: 12px 14px; min-width: 0; }
 .m-card h2 { font-size: 13px; color: var(--sub); font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 a.m-card, button.m-card, .m-card.tap { display: block; text-decoration: none; color: inherit; text-align: left; width: 100%; font: inherit; cursor: pointer; }
 .m-big { font-size: 26px; font-weight: 800; line-height: 1.15; word-break: keep-all; overflow-wrap: anywhere; }
 .m-mid { font-size: 18px; font-weight: 700; }
 .m-neg { color: var(--m-red); } .m-pos { color: var(--green-deep); }
-@media (prefers-color-scheme: dark) { .m-pos { color: var(--green); } }
 .m-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .m-kv { min-width: 0; } .m-kv .k { font-size: 11px; color: var(--sub); } .m-kv .v { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
 .m-row { display: flex; gap: 12px; align-items: center; }
@@ -59,7 +56,6 @@ a.m-card, button.m-card, .m-card.tap { display: block; text-decoration: none; co
 .m-warn { background: rgba(185,119,14,.14); border: 1.5px solid var(--m-amber); color: var(--ink); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; }
 .m-info { background: var(--chip); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
 .m-err { background: #fdeaea; color: var(--danger); border: 1px solid #f0b6b0; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
-@media (prefers-color-scheme: dark) { .m-err { background: #341c1a; border-color: #67312c; color: #f2a49c; } }
 .m-empty { color: var(--sub); font-size: 13px; padding: 6px 0; }
 
 /* 操作ボタン/セグメント(最小44px) */
@@ -130,7 +126,6 @@ a.m-card, button.m-card, .m-card.tap { display: block; text-decoration: none; co
 .m-task .ttl { font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; color: var(--ink); text-decoration: none; }
 .m-tmeta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .m-cat { font-size: 12px; padding: 2px 9px; border-radius: 12px; background: hsl(var(--h) 60% 50% / .18); color: hsl(var(--h) 55% 32%); font-weight: 700; }
-@media (prefers-color-scheme: dark) { .m-cat { color: hsl(var(--h) 70% 74%); } }
 .m-cat.none { background: var(--chip); color: var(--sub); font-weight: 500; }
 .m-due { font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1.5px solid var(--line); color: var(--sub); }
 .m-due.overdue, .m-due.today { background: var(--m-red); border-color: var(--m-red); color: #fff; font-weight: 700; } .m-due.soon { border-color: var(--m-amber); color: var(--m-amber); font-weight: 700; }
@@ -154,8 +149,8 @@ body:not([data-tab="game"]) #plan-backdrop, body:not([data-tab="game"]) #task-sh
 /* ---- スマホの6列ボード(PCと同じ構成。横スクロール+スナップ) */
 .m-board { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; margin: 0 -14px; padding: 2px 14px 12px; scroll-padding-left: 14px; align-items: flex-start; }
 body.m-dragging .m-board { scroll-snap-type: none; }
-.m-bcol { flex: 0 0 min(78vw, 300px); scroll-snap-align: start; background: color-mix(in srgb, var(--sub) 9%, transparent); border: 2px solid transparent; border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.m-bcol.over { border-color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
+.m-bcol { flex: 0 0 min(78vw, 300px); scroll-snap-align: start; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.m-bcol.over { border-color: var(--green); outline: 2px solid var(--green); background: color-mix(in srgb, var(--green) 10%, var(--panel)); }
 .m-bhead { padding: 2px 4px; } .m-bhead b { font-size: 15px; } .m-bcount { color: var(--sub); font-size: 13px; }
 .m-bcol .m-task { padding: 8px 10px; gap: 5px; } .m-bcol .m-task .ttl { font-size: 14px; }
 .m-bcol .m-empty { padding: 14px 0; text-align: center; }

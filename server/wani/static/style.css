@@ -1,25 +1,17 @@
-/* ワニ博士 PWA — レトロゲーム機風の配色。ライト/ダーク両対応 */
+/* ワニ博士 PWA — 白ベース固定(ADR 0015)。背景は極薄グレー、カード/列は白、境界線と影で区切る */
 :root {
-  --bg: #e8f4dd;
+  color-scheme: light;
+  --bg: #f6f7f9;
   --panel: #ffffff;
-  --ink: #22331f;
-  --sub: #6b7f63;
-  --line: #c8ddb8;
+  --ink: #1f2933;
+  --sub: #5b6772;
+  --line: #dde1e6;
   --green: #3fa34d;
-  --green-deep: #2d7a3a;
+  --green-deep: #278043;
   --accent: #ffd447;
   --danger: #c0392b;
-  --chip: #eef6e6;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101613;
-    --panel: #1a241c;
-    --ink: #dcefd2;
-    --sub: #8ba381;
-    --line: #2c3d2e;
-    --chip: #223126;
-  }
+  --chip: #f1f3f5;
+  --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
@@ -51,13 +43,11 @@ body {
   border: 1px solid #f0b6b0; border-radius: 10px;
   padding: 10px 12px; font-size: 13px;
 }
-@media (prefers-color-scheme: dark) {
-  .error { background: #341c1a; border-color: #67312c; color: #f2a49c; }
-}
 
 .stage-card, .progress-card {
   background: var(--panel);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   border-radius: 16px;
   padding: 14px;
 }
@@ -299,7 +289,6 @@ body {
 .plan-item.checked { border-color: var(--green); background: var(--chip); }
 .plan-item-title { font-size: 13px; line-height: 1.4; }
 .plan-item-reason { font-size: 11px; color: var(--green-deep); margin-top: 2px; }
-@media (prefers-color-scheme: dark) { .plan-item-reason { color: #7fd18f; } }
 .plan-item-meta { font-size: 10px; color: var(--sub); margin-top: 1px; }
 
 /* ---- ぼうけんモード ---- */

@@ -1,7 +1,4 @@
-:root { --bg:#f4f7f2; --fg:#1e2a20; --card:#fff; --line:#d7e0d4; --green:#2f8f46; --red:#c0392b; --amber:#b9770e; --muted:#6b7a6e; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#151c17; --fg:#e4ece5; --card:#1e2820; --line:#33423a; --green:#5fcf7a; --red:#ff7b6b; --amber:#f0b24a; --muted:#97a89b; }
-}
+:root { color-scheme:light; --bg:#f6f7f9; --fg:#1f2933; --card:#fff; --line:#dde1e6; --green:#278043; --red:#c0392b; --amber:#9a6200; --muted:#5b6772; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,"Noto Sans JP",sans-serif; }
@@ -17,7 +14,7 @@ body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,
 .phone-link { margin-left:auto; color:var(--green); font-size:12px; }
 @media (min-width: 1180px) { .phone-link { margin-left:0; } }
 main { max-width:1200px; margin:0 auto; padding:16px 24px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; box-shadow:var(--shadow); }
 h2 { font-size:16px; margin:0 0 10px; } h3 { font-size:14px; margin:16px 0 6px; } h4 { font-size:13px; margin:14px 0 4px; color:var(--muted); }
 .muted { color:var(--muted); font-weight:normal; } .plain { list-style:none; padding:0; margin:0; }
 .plain li { padding:5px 0; border-bottom:1px dashed var(--line); display:flex; gap:8px; align-items:baseline; }
@@ -76,7 +73,7 @@ button:disabled { background:transparent; color:var(--muted); border-color:var(-
 
 /* ---- タスクボード */
 main.wide { max-width:none; padding:12px 16px; }
-:root { --card2:rgba(127,127,127,.07); }
+:root { --card2:#fff; }
 .btn { font:inherit; padding:5px 12px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); cursor:pointer; }
 .btn:hover { border-color:var(--green); } .btn.primary { background:var(--green); border-color:var(--green); color:#fff; }
 .btn.sm { padding:2px 9px; font-size:12px; }
@@ -112,7 +109,6 @@ main.wide { max-width:none; padding:12px 16px; }
 .ttl { display:block; font-size:13.5px; line-height:1.4; color:var(--fg); text-decoration:none; overflow-wrap:anywhere; } a.ttl:hover { text-decoration:underline; }
 .tmeta,.tsub,.tact { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; margin-top:5px; }
 .cat { font-size:11px; padding:1px 8px; border-radius:999px; background:hsl(var(--h) 60% 50% / .16); color:hsl(var(--h) 55% 38%); font-weight:600; }
-@media (prefers-color-scheme:dark) { .cat { color:hsl(var(--h) 70% 72%); } }
 .cat.none { background:var(--card2); color:var(--muted); font-weight:normal; }
 .due { font-size:11px; padding:1px 7px; border-radius:4px; border:1px solid var(--line); color:var(--muted); }
 .due.overdue,.due.today { color:#fff; background:var(--red); border-color:var(--red); font-weight:600; } .due.soon { color:var(--amber); border-color:var(--amber); font-weight:600; }
@@ -125,8 +121,8 @@ main.wide { max-width:none; padding:12px 16px; }
 .dlg-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; } .dlg-quick { display:flex; gap:6px; }
 
 /* ---- GitHub Projects 寄せ(フラット化) + 詳細ドロワー */
-.col { background:var(--card2); border-radius:8px; }
-.tcard { border-left-width:1px; border-radius:6px; padding:8px 10px; cursor:pointer; box-shadow:none; }
+.col { background:var(--card2); border-radius:8px; box-shadow:var(--shadow); }
+.tcard { border-left-width:1px; border-radius:6px; padding:8px 10px; cursor:pointer; box-shadow:var(--shadow); }
 .tcard:hover { border-color:var(--muted); }
 .tcard.urgent { border-color:var(--red); } .tcard.soon { border-color:var(--amber); }
 .tcard.sel { outline:2px solid #2f6feb; outline-offset:-1px; }

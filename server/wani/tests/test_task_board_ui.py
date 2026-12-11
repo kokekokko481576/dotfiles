@@ -34,7 +34,7 @@ def test_mobile_tasks_structure():
     assert 'id="m-tasks"' in html and 'id="m-fab"' in html
     assert '"game"' in js and "setTab(\"game\")" in js
     assert 'body[data-tab="game"] #m-app' in css and 'body[data-tab]:not([data-tab="game"]) #tasks-app' in css
-    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v17" in sw
+    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v18" in sw
     assert "他人待ち" not in html and "Todoへの昇格待ち" in html
     # 状態変更は上限チェックを有効にして呼ぶ(警告せず自動で進めない)
     assert "check_wip: true" in js and "check_wip: true" in read("pc.js")
@@ -277,3 +277,33 @@ def test_filter_ui_wiring_pc_and_mobile():
         assert "localStorage" not in js                                                 # 保存は task-board.js だけが行う(絞り込み設定のみ)
     assert "m-filter" in mob and "m-check" in read("mobile.css") and re.search(r"\.m-check\s*\{[^}]*min-height:\s*44px", read("mobile.css"))
     assert "wani.taskFilter.v1" in tb and 'DEFAULT_EXCLUDE = ["バイト"]' in tb
+
+
+def test_white_base_theme_is_fixed_and_consistent():
+    """ADR 0015: 白ベース固定。OS設定でダークに切り替わらず、全画面が同じ配色変数を使う。"""
+    for name in ("style.css", "pc.css", "mobile.css"):
+        assert "prefers-color-scheme" not in read(name), name
+    st, pc, mo = read("style.css"), read("pc.css"), read("mobile.css")
+    assert "color-scheme: light" in st and "color-scheme:light" in pc
+    assert "--bg: #f6f7f9" in st and "--panel: #ffffff" in st and "--bg:#f6f7f9" in pc and "--card:#fff" in pc
+    # 列とカードは白、境界線と影で区切る
+    assert "--card2:#fff" in pc and "box-shadow:var(--shadow)" in pc
+    assert "box-shadow: var(--shadow)" in mo
+    assert 'content="#ffffff"' in read("index.html") and '"#ffffff"' in read("manifest.json")
+
+    def lum(h):
+        h = h.lstrip("#")
+        c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+        return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+
+    def ratio(a, b):
+        la, lb = sorted((lum(a), lum(b)), reverse=True)
+        return (la + .05) / (lb + .05)
+    # 白背景上の文字色(補助文字・警告色・期限色・ボタン文字)がAA(4.5)を満たす
+    for fg in ("#1f2933", "#5b6772", "#c0392b", "#9a6200", "#278043"):
+        assert ratio(fg, "#ffffff") >= 4.5, fg
+    assert ratio("#ffffff", "#278043") >= 4.5  # 緑ボタンの白文字
+    # チャート/PRバッジの固定色も白で判別できる
+    for fg in ("#1a7f37", "#cf222e", "#9a6700", "#3b4cc0"):
+        assert ratio(fg, "#ffffff") >= 4.5, fg
