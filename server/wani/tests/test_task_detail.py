@@ -62,3 +62,38 @@ def test_detail_api_reports_failure_reason(api, monkeypatch):  # noqa: F811
     monkeypatch.setattr(main.source, "detail", boom)
     r = api.get("/api/tasks/x/detail")
     assert r.status_code == 502 and "rate limited" in r.json()["detail"]
+
+
+def test_normalize_pr_extras():
+    g = _gql()
+    c = g["node"]["content"]
+    c["__typename"] = "PullRequest"
+    c.update({"merged": False, "isDraft": False, "reviewDecision": "CHANGES_REQUESTED", "baseRefName": "main", "headRefName": "feat/x",
+              "additions": 10, "deletions": 2, "changedFiles": 3, "mergeable": "MERGEABLE",
+              "reviews": {"totalCount": 2, "nodes": [
+                  {"author": {"login": "kokko"}, "state": "COMMENTED", "submittedAt": "2026-12-05T00:00:00Z", "url": "ru", "body": "確認します"},
+                  {"author": {"login": "bob"}, "state": "APPROVED", "submittedAt": "2026-12-03T00:00:00Z", "url": "ru2", "body": ""}]},
+              "reviewThreads": {"totalCount": 1, "nodes": [{"isResolved": False, "isOutdated": False, "path": "a/b.py", "line": 7,
+                  "comments": {"nodes": [{"author": {"login": "kokko"}, "createdAt": "2026-12-05T01:00:00Z", "url": "tu", "body": "ここ直して", "diffHunk": "@@ -1 +1 @@\n+x"}]}}]},
+              "prCommits": {"totalCount": 120, "nodes": [{"commit": {"abbreviatedOid": "a1", "messageHeadline": "feat", "url": "cu", "committedDate": "2026-12-02T00:00:00Z",
+                  "authors": {"nodes": [{"name": "Alice A", "user": {"login": "alice"}}]}}}]},
+              "files": {"totalCount": 3, "nodes": [{"path": "a/b.py", "additions": 8, "deletions": 1, "changeType": "MODIFIED"}]},
+              "lastCommit": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE", "contexts": {"totalCount": 2, "nodes": [
+                  {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "du"},
+                  {"__typename": "StatusContext", "context": "ci/x", "state": "SUCCESS", "targetUrl": "tu2"}]}}}}]}})
+    d = td.normalize(g)
+    pr = d["pr"]
+    assert d["kind"] == "pr" and pr["review_decision"] == "CHANGES_REQUESTED" and pr["head"] == "feat/x" and pr["changed_files"] == 3
+    assert [r["author"] for r in pr["reviews"]["items"]] == ["bob", "kokko"]            # 時系列
+    assert pr["threads"]["items"][0]["path"] == "a/b.py" and pr["threads"]["items"][0]["comments"][0]["body"] == "ここ直して"
+    assert pr["commits"]["total"] == 120 and pr["commits"]["items"][0]["author"] == "alice"
+    assert pr["files"]["items"][0] == {"path": "a/b.py", "add": 8, "del": 1, "type": "modified"}
+    assert pr["checks"]["state"] == "FAILURE" and [c["state"] for c in pr["checks"]["items"]] == ["failure", "success"]
+
+
+def test_normalize_issue_has_no_pr_block():
+    assert "pr" not in td.normalize(_gql())
+
+
+def test_query_does_not_write():
+    assert "mutation" not in td.QUERY.lower()

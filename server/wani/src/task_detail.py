@@ -38,7 +38,22 @@ _REFS = """
       ... on PullRequest { number title url state } } }
 """
 _ISSUE_TYPES = "CROSS_REFERENCED_EVENT, REFERENCED_EVENT, CLOSED_EVENT, REOPENED_EVENT, MENTIONED_EVENT, CONNECTED_EVENT"
-_PR_TYPES = _ISSUE_TYPES + ", PULL_REQUEST_COMMIT"
+_PR_TYPES = _ISSUE_TYPES  # PRのコミットは commits(下の _PR_EXTRA)で専用に取るのでタイムラインには入れない
+
+# PR 専用の情報: レビュー・レビューコメント(スレッド)・コミット・変更ファイル・チェック結果
+_PR_EXTRA = """
+          isDraft reviewDecision baseRefName headRefName additions deletions changedFiles mergeable
+          reviews(first: 50) { totalCount nodes { author { login } state submittedAt url body } }
+          reviewThreads(first: 50) { totalCount nodes { isResolved isOutdated path line
+            comments(first: 20) { nodes { author { login } createdAt url body diffHunk } } } }
+          prCommits: commits(first: 100) { totalCount nodes { commit { abbreviatedOid messageHeadline url committedDate
+            authors(first: 1) { nodes { name user { login } } } } } }
+          files(first: 100) { totalCount nodes { path additions deletions changeType } }
+          lastCommit: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 50) {
+            totalCount nodes { __typename
+              ... on CheckRun { name status conclusion detailsUrl }
+              ... on StatusContext { context state targetUrl } } } } } } }
+"""
 
 QUERY = """
 query($id: ID!, $cn: Int!, $ca: String, $tn: Int!, $ta: String) {
@@ -50,17 +65,16 @@ query($id: ID!, $cn: Int!, $ca: String, $tn: Int!, $ta: String) {
           timelineItems(first: $tn, after: $ta, itemTypes: [%(it)s]) {
             totalCount pageInfo { hasNextPage endCursor }
             nodes { __typename %(refs)s } } }
-        ... on PullRequest {%(common)s merged mergedAt
+        ... on PullRequest {%(common)s merged mergedAt %(pr)s
           timelineItems(first: $tn, after: $ta, itemTypes: [%(pt)s]) {
             totalCount pageInfo { hasNextPage endCursor }
-            nodes { __typename %(refs)s
-              ... on PullRequestCommit { commit { abbreviatedOid messageHeadline url committedDate } } } } }
+            nodes { __typename %(refs)s } } }
         ... on DraftIssue { title body createdAt updatedAt creator { login } }
       }
     }
   }
 }
-""" % {"common": _COMMON, "refs": _REFS, "it": _ISSUE_TYPES, "pt": _PR_TYPES}
+""" % {"common": _COMMON, "refs": _REFS, "it": _ISSUE_TYPES, "pt": _PR_TYPES, "pr": _PR_EXTRA}
 
 
 def _login(x) -> str | None:
@@ -109,6 +123,53 @@ def _event(n: dict) -> dict | None:
     return None
 
 
+def _pr_info(c: dict) -> dict:
+    """PR専用部分(レビュー・スレッド・コミット・ファイル・チェック)を UI 用に整える。"""
+    def at(x, key):
+        return (x or {}).get(key) or {}
+    reviews = [{"author": _login(r.get("author")), "state": r.get("state"), "at": r.get("submittedAt"), "url": r.get("url"),
+                "body": _clip(r.get("body"), COMMENT_LIMIT)} for r in at(c, "reviews").get("nodes") or [] if r]
+    reviews.sort(key=lambda r: r.get("at") or "")
+    threads = []
+    for t in at(c, "reviewThreads").get("nodes") or []:
+        if not t:
+            continue
+        cms = [{"author": _login(m.get("author")), "at": m.get("createdAt"), "url": m.get("url"),
+                "body": _clip(m.get("body"), COMMENT_LIMIT), "diff": (m.get("diffHunk") or "")[:1500]}
+               for m in (t.get("comments") or {}).get("nodes") or [] if m]
+        threads.append({"path": t.get("path"), "line": t.get("line"), "resolved": bool(t.get("isResolved")),
+                        "outdated": bool(t.get("isOutdated")), "comments": cms})
+    commits = []
+    for n in at(c, "prCommits").get("nodes") or []:
+        cm = (n or {}).get("commit") or {}
+        au = ((cm.get("authors") or {}).get("nodes") or [{}])[0] or {}
+        commits.append({"oid": cm.get("abbreviatedOid"), "title": cm.get("messageHeadline"), "url": cm.get("url"),
+                        "at": cm.get("committedDate"), "author": _login(au.get("user")) or au.get("name")})
+    files = [{"path": f.get("path"), "add": f.get("additions"), "del": f.get("deletions"), "type": (f.get("changeType") or "").lower()}
+             for f in at(c, "files").get("nodes") or [] if f]
+    roll = (((at(c, "lastCommit").get("nodes") or [{}])[0] or {}).get("commit") or {}).get("statusCheckRollup") or {}
+    checks = []
+    for n in (roll.get("contexts") or {}).get("nodes") or []:
+        if not n:
+            continue
+        if n.get("__typename") == "CheckRun":
+            done = (n.get("status") or "") == "COMPLETED"
+            checks.append({"name": n.get("name"), "state": (n.get("conclusion") or "").lower() if done else (n.get("status") or "").lower(),
+                           "url": n.get("detailsUrl")})
+        else:
+            checks.append({"name": n.get("context"), "state": (n.get("state") or "").lower(), "url": n.get("targetUrl")})
+    return {
+        "draft": bool(c.get("isDraft")), "review_decision": c.get("reviewDecision"), "base": c.get("baseRefName"),
+        "head": c.get("headRefName"), "additions": c.get("additions"), "deletions": c.get("deletions"),
+        "changed_files": c.get("changedFiles"), "mergeable": c.get("mergeable"),
+        "reviews": {"total": at(c, "reviews").get("totalCount", 0), "items": reviews},
+        "threads": {"total": at(c, "reviewThreads").get("totalCount", 0), "items": threads},
+        "commits": {"total": at(c, "prCommits").get("totalCount", 0), "items": commits},
+        "files": {"total": at(c, "files").get("totalCount", 0), "items": files},
+        "checks": {"state": roll.get("state"), "total": (roll.get("contexts") or {}).get("totalCount", 0), "items": checks},
+    }
+
+
 def normalize(data: dict) -> dict:
     """GraphQL の `data` を UI 用に整える。content が取れない(権限なし等)場合は ok=False。"""
     content = ((data or {}).get("node") or {}).get("content")
@@ -126,7 +187,7 @@ def normalize(data: dict) -> dict:
     tl = content.get("timelineItems") or {}
     events = [e for e in (_event(n) for n in tl.get("nodes") or [] if n) if e]
     events.sort(key=lambda e: e.get("at") or "")
-    return {
+    out = {
         "ok": True, "kind": "pr" if typ == "PullRequest" else "issue",
         "number": content.get("number"), "title": content.get("title"), "url": content.get("url"),
         "state": ("merged" if content.get("merged") else (content.get("state") or "").lower()),
@@ -147,10 +208,21 @@ def normalize(data: dict) -> dict:
             "cursor": (tl.get("pageInfo") or {}).get("endCursor"), "items": events,
         },
     }
+    if typ == "PullRequest":
+        out["pr"] = _pr_info(content)
+    return out
 
 
 def mock_detail(task: dict) -> dict:
-    """モック用。タスクの body と、あれば comments/events(テスト用の任意フィールド)をそのまま使う。"""
+    """モック用。タスクの body と、あれば comments/events/pr(テスト用の任意フィールド)をそのまま使う。"""
+    out = _mock_base(task)
+    if task.get("kind") == "pr":
+        out["kind"] = "pr"
+        out["pr"] = task.get("pr_detail") or _pr_info({})
+    return out
+
+
+def _mock_base(task: dict) -> dict:
     return {
         "ok": True, "kind": "issue" if task.get("repo") else "draft", "number": task.get("number"), "title": task.get("title"),
         "url": task.get("url") or "", "state": "closed" if (task.get("status") or "").lower() == "done" else "open",

@@ -124,6 +124,11 @@ function colEl(col, all, wip) {
   box.append(head, body); return box;
 }
 
+// PRのバッジ行(PR・作者・同期フェーズ・レビュー判定・チェック)。PR以外は null
+function prBadgeRow(t, cls) {
+  const bs = W.prBadges(t); if (!bs.length) return null;
+  const r = el("div", null, cls + "-row prb-row"); for (const b of bs) { const e = el("span", b.text, cls + " prb-" + b.cls); e.title = b.title; r.append(e); } return r;
+}
 function cardEl(t) {
   const c = el("article", null, "tcard" + (t.urgent ? " urgent" : t.soon ? " soon" : "") + (t.staleReview ? " stale" : "") + (TB.sel === t.item_id ? " sel" : "")); c.draggable = true; c.dataset.id = t.item_id; c.tabIndex = 0; c.setAttribute("role", "button");
   c.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", t.item_id); e.dataTransfer.effectAllowed = "move"; c.classList.add("dragging"); });
@@ -132,6 +137,7 @@ function cardEl(t) {
   c.addEventListener("keydown", (e) => { if (e.key === "Enter") openDrawer(t.item_id); });
   const sub = el("div", null, "tsub"); if (t.repoName) sub.append(el("span", t.repoName + (t.number ? " #" + t.number : ""), "repo")); if (t.ageText) sub.append(el("span", t.ageText, "age" + (t.staleReview ? " stale" : "")));
   c.append(sub, el("span", t.title, "ttl"));
+  const pb = prBadgeRow(t, "prb"); if (pb) c.append(pb);
   const meta = el("div", null, "tmeta");
   if (t.category) { const k = el("span", t.category, "cat"); k.style.setProperty("--h", W.catHue(t.category)); meta.append(k); } else meta.append(el("span", "未分類", "cat none"));
   if (t.dueInfo.kind !== "none") meta.append(el("span", t.dueInfo.kind === "later" ? "期限 " + t.dueInfo.md : `${t.dueInfo.label}(${t.dueInfo.md})`, "due " + t.dueInfo.kind));
@@ -153,6 +159,7 @@ function renderDrawer() {
   head.append(el("span", (t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : "ドラフト"), "muted"), x);
   const h = el("h3", t.title); h.className = "dr-title";
   const kids = [head, h];
+  { const pb = prBadgeRow(t, "prb"); if (pb) kids.push(pb); }
   if (t.url) kids.push(Object.assign(el("a", "GitHubで開く ↗", "dr-link"), { href: t.url, target: "_blank", rel: "noopener" }));
   const row = (k, v) => { const r = el("div", null, "dr-row"); r.append(el("span", k, "dr-k")); if (typeof v === "string") r.append(el("span", v)); else r.append(v); return r; };
   const st = el("span", t.status); st.append(el("span", "  ドラッグで移動", "muted"));
@@ -233,6 +240,17 @@ function renderCap() {
 
 $("tb-add").addEventListener("click", () => TB.state && quickAdd());
 $("tb-refresh").addEventListener("click", () => loadTasks(true));
+// レビュー依頼PRの手動同期(新規対象PRの追加・列の自動更新)。定期同期とは別にいつでも押せる
+$("tb-sync").addEventListener("click", async () => {
+  const b = $("tb-sync"); b.disabled = true; b.textContent = "同期中…";
+  try {
+    const r = await post("api/review-sync", {});
+    const j = r.json || {};
+    if (r.ok && j.ok) { const n = j.added.length + j.moved.length + j.done.length; tbMsg(`PR同期: 対象${j.targets}件 / 追加${j.added.length}・移動${j.moved.length}・完了${j.done.length}` + (j.errors && j.errors.length ? ` / 一部失敗: ${j.errors.join("; ")}` : ""), j.errors && j.errors.length ? "err" : "info"); if (n) loadTasks(true); }
+    else tbMsg("PR同期に失敗しました: " + (j.error || errText(r)), "err");
+  } catch (e) { tbMsg("PR同期に失敗しました: " + e.message, "err"); }
+  b.disabled = false; b.textContent = "PR同期";
+});
 $("tb-q").addEventListener("input", (e) => { TB.q = e.target.value; if (TB.state) renderTasks(); });
 // サイドピーク以外の「何でもない部分」をクリックしたら閉じる(カード・ボタン・入力・リンク・ダイアログ上のクリックは除く)
 document.addEventListener("click", (e) => {

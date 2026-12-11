@@ -34,7 +34,7 @@ def test_mobile_tasks_structure():
     assert 'id="m-tasks"' in html and 'id="m-fab"' in html
     assert '"game"' in js and "setTab(\"game\")" in js
     assert 'body[data-tab="game"] #m-app' in css and 'body[data-tab]:not([data-tab="game"]) #tasks-app' in css
-    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v16" in sw
+    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v17" in sw
     assert "他人待ち" not in html and "Todoへの昇格待ち" in html
     # 状態変更は上限チェックを有効にして呼ぶ(警告せず自動で進めない)
     assert "check_wip: true" in js and "check_wip: true" in read("pc.js")
@@ -164,3 +164,47 @@ def test_drawer_closes_on_outside_click():
     js = read("pc.js")
     assert 'document.addEventListener("click"' in js and "closeDrawer();" in js
     assert "#tb-drawer, .tcard" in js    # ドロワー内・カード上のクリックでは閉じない
+
+
+PR_NODE_TEST = r"""
+const W = require(process.argv[2]);
+const pr = { item_id: "p", kind: "pr", title: "t", status: "Todo", pr: { author: "alice", draft: false, review_decision: "CHANGES_REQUESTED", checks: "FAILURE" },
+  review_sync: { phase: "re_review", label: "再レビュー待ち" } };
+const issue = { item_id: "i", kind: "issue", title: "t", status: "Todo", pr: null };
+console.log(JSON.stringify({ pr: W.prBadges(pr), issue: W.prBadges(issue), none: W.prBadges({}),
+  wait: W.prBadges({ kind: "pr", pr: { author: "b", draft: true, checks: "SUCCESS" }, review_sync: { phase: "waiting_author", label: "作者対応待ち" } }) }));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node が無い")
+def test_pr_badges(tmp_path):
+    f = tmp_path / "p.js"
+    f.write_text(PR_NODE_TEST, encoding="utf-8")
+    r = subprocess.run(["node", str(f), str(STATIC / "task-board.js")], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    assert [b["text"] for b in o["pr"]] == ["PR", "@alice", "再レビュー待ち", "変更要求", "✗ チェック失敗"]
+    assert o["issue"] == [] and o["none"] == []
+    assert [b["text"] for b in o["wait"]] == ["PR(ドラフト)", "@b", "作者対応待ち", "✓ チェック成功"] and o["wait"][2]["cls"] == "wait"
+
+
+def test_pr_ui_wiring_keeps_drag_only_and_readonly():
+    pc, mob, det = read("pc.js"), read("mobile.js"), read("task-detail.js")
+    assert "prBadgeRow(t" in pc and "W.prBadges" in mob               # PC/スマホのカードにPRバッジ
+    assert 'id="tb-sync"' in read("pc.html") and "api/review-sync" in pc and "api/review-sync" in mob
+    assert "prSections" in det and "fetch(" in det and "POST" not in det  # 詳細はPR専用セクション付き・読み取り専用のまま
+    for needle in ["チェック結果", "レビュー", "コミット", "変更ファイル"]:
+        assert needle in det
+    # カードには移動・カテゴリ変更のボタンを足していない(ドラッグのみ・カテゴリは詳細内)
+    card = pc[pc.index("function cardEl"):pc.index("// 詳細サイドピーク")]
+    assert 'el("button"' not in card
+
+
+def test_pr_sync_endpoints_in_mock_mode(client=None):
+    from fastapi.testclient import TestClient
+    import main
+    c = TestClient(main.app)
+    s = c.get("/api/review-sync").json()
+    assert s["mock"] is True and "repos" in s
+    r = c.post("/api/review-sync").json()
+    assert r["ok"] is False and r["mock"] is True

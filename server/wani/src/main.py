@@ -26,6 +26,7 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).parent))
 
 import github_tasks
+import pr_sync
 import money_api
 import sleep_api
 import activity_api
@@ -213,7 +214,7 @@ def _snapshot(fresh: bool = False) -> dict:
         "error": error,
         "mood": mood.summary(state, now),
         "progress": _progress(tasks),
-        "tasks": tasks,
+        "tasks": pr_sync.annotate(tasks),
         "statuses": statuses,
         "categories": categories,
         "rules": task_rules.RULES,
@@ -622,6 +623,26 @@ def update_status(item_id: str, body: StatusUpdate):
         "event": event,
         "mood": mood.summary(state, now),
     }
+
+
+@app.on_event("startup")
+def _start_review_sync():
+    pr_sync.start_background(source)
+
+
+@app.get("/api/review-sync")
+def review_sync_status():
+    """レビュー依頼PRの同期状態(最後の実行結果・対象リポジトリ・間隔)。"""
+    return {**pr_sync.status(), "mock": source.mock}
+
+
+@app.post("/api/review-sync")
+def review_sync_run():
+    """レビュー依頼PRを今すぐ同期する(手動同期)。失敗は ok=false と理由を返す(ボードは止めない)。"""
+    res = pr_sync.sync(source)
+    if res.get("ok"):
+        source.list_tasks(force_refresh=True)
+    return res
 
 
 @app.get("/api/tasks/{item_id}/detail")

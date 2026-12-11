@@ -20,7 +20,7 @@
   }
 
   function stateBadge(doc, d) {
-    const label = { open: "Open", closed: "Closed", merged: "Merged", draft: "ドラフト" }[d.state] || d.state;
+    const label = { open: "Open", closed: "Closed", merged: "Merged", draft: "ドラフト" }[d.pr && d.pr.draft ? "draft" : d.state] || d.state;
     return mk(doc, "span", label, "gh-state gh-" + d.state);
   }
 
@@ -44,6 +44,56 @@
     else if (e.kind === "mentioned") put(actor ? actor + " がメンションされました" : "メンションされました");
     else if (e.kind === "connected") put(actor ? actor + " が" : "", " 関連づけ: ", ...tail);
     row.append(body, mk(doc, "span", fmt(e.at), "gh-time")); return row;
+  }
+
+  const REVIEW_LABEL = { APPROVED: ["承認", "ok"], CHANGES_REQUESTED: ["変更要求", "bad"], COMMENTED: ["コメント", ""], DISMISSED: ["却下済み", ""], PENDING: ["保留", ""] };
+  const CHECK_ICON = { success: "✓", failure: "✗", error: "✗", timed_out: "✗", cancelled: "–", skipped: "–", neutral: "–", pending: "…", queued: "…", in_progress: "…", expected: "…", action_required: "!" };
+  const CHECK_CLS = { success: "ok", failure: "bad", error: "bad", timed_out: "bad" };
+  const section = (doc, title, n, open) => { const d = mk(doc, "details", null, "gh-sec"); d.open = !!open; d.append(mk(doc, "summary", `${title} ${n}`)); return d; };
+
+  // PR専用: 概要・チェック・レビュー(+レビューコメント)・コミット・変更ファイル。すべて閲覧専用
+  function prSections(doc, data) {
+    const pr = data.pr, out = [];
+    const sum = mk(doc, "div", null, "gh-prsum");
+    if (pr.base && pr.head) sum.append(mk(doc, "span", `${pr.head} → ${pr.base}`, "gh-branch"));
+    sum.append(mk(doc, "span", `+${pr.additions || 0} −${pr.deletions || 0} / ${pr.changed_files || 0}ファイル`, "gh-sub"));
+    const dec = { APPROVED: "承認済み", CHANGES_REQUESTED: "変更要求あり", REVIEW_REQUIRED: "レビュー待ち" }[pr.review_decision]; if (dec) sum.append(mk(doc, "span", dec, "gh-sub gh-b"));
+    if (pr.mergeable === "CONFLICTING") sum.append(mk(doc, "span", "⚠ コンフリクトあり", "gh-sub gh-badtxt"));
+    out.push(sum);
+    // チェック結果
+    const ck = pr.checks, cs = section(doc, "チェック結果", ck.total || ck.items.length, true);
+    if (!ck.items.length) cs.append(mk(doc, "div", "チェックはありません", "gh-note"));
+    for (const c of ck.items) { const r = mk(doc, "div", null, "gh-chk gh-chk-" + (CHECK_CLS[c.state] || "")); r.append(mk(doc, "span", CHECK_ICON[c.state] || "•", "gh-chk-i"), link(doc, c.name || "(名前なし)", c.url), mk(doc, "span", c.state || "", "gh-sub")); cs.append(r); }
+    if (ck.total > ck.items.length) cs.append(mk(doc, "div", `ほか${ck.total - ck.items.length}件はGitHubで確認してください`, "gh-note"));
+    out.push(cs);
+    // レビューとレビューコメント(スレッド)
+    const rv = section(doc, "レビュー", `${pr.reviews.total}件 / コメントスレッド ${pr.threads.total}件`, true);
+    if (!pr.reviews.items.length && !pr.threads.items.length) rv.append(mk(doc, "div", "レビューはまだありません", "gh-note"));
+    for (const r of pr.reviews.items) {
+      const [lab, cls] = REVIEW_LABEL[r.state] || [r.state, ""];
+      const box = commentBox(doc, r.author, r.at, r.url, r.body, data.repo, "gh-rv"); box.querySelector(".gh-cm-h").insertBefore(mk(doc, "span", lab, "gh-rvs " + cls), box.querySelector(".gh-time"));
+      rv.append(box);
+    }
+    for (const t of pr.threads.items) {
+      const th = mk(doc, "div", null, "gh-th" + (t.resolved ? " resolved" : "")), h = mk(doc, "div", null, "gh-th-h");
+      h.append(mk(doc, "span", `${t.path || ""}${t.line ? ":" + t.line : ""}`, "gh-path"), mk(doc, "span", t.resolved ? "解決済み" : t.outdated ? "古い差分" : "未解決", "gh-sub")); th.append(h);
+      if (t.comments[0] && t.comments[0].diff) th.append(mk(doc, "pre", t.comments[0].diff.split("\n").slice(-6).join("\n"), "gh-diff"));
+      for (const c of t.comments) th.append(commentBox(doc, c.author, c.at, c.url, c.body, data.repo));
+      rv.append(th);
+    }
+    if (pr.reviews.total > pr.reviews.items.length || pr.threads.total > pr.threads.items.length) rv.append(mk(doc, "div", "上限を超えた分はGitHubで確認してください", "gh-note"));
+    out.push(rv);
+    // コミット
+    const cm = section(doc, "コミット", pr.commits.total, false);
+    for (const c of pr.commits.items) { const r = mk(doc, "div", null, "gh-ev"); r.append(mk(doc, "span", "💾", "gh-ev-i")); const t = mk(doc, "span", null, "gh-ev-t"); t.append(link(doc, c.oid || "commit", c.url, "gh-sha"), " " + (c.title || "") + (c.author ? ` (${c.author})` : "")); r.append(t, mk(doc, "span", fmt(c.at), "gh-time")); cm.append(r); }
+    if (pr.commits.total > pr.commits.items.length) cm.append(mk(doc, "div", `先頭${pr.commits.items.length}件のみ表示。全${pr.commits.total}件はGitHubで確認してください`, "gh-note"));
+    out.push(cm);
+    // 変更ファイル
+    const fl = section(doc, "変更ファイル", pr.files.total, false);
+    for (const f of pr.files.items) { const r = mk(doc, "div", null, "gh-file"); r.append(mk(doc, "span", f.path, "gh-path"), mk(doc, "span", `+${f.add || 0}`, "gh-add"), mk(doc, "span", `−${f.del || 0}`, "gh-del")); fl.append(r); }
+    if (pr.files.total > pr.files.items.length) fl.append(mk(doc, "div", `先頭${pr.files.items.length}件のみ表示。全${pr.files.total}件はGitHubで確認してください`, "gh-note"));
+    out.push(fl);
+    return out;
   }
 
   function commentBox(doc, who, at, url, bodyText, repo, cls) {
@@ -74,6 +124,7 @@
       kids.push(facts);
       if (data.labels && data.labels.length) { const l = mk(doc, "div", null, "gh-labels"); for (const x of data.labels) { const s = mk(doc, "span", x.name, "gh-label"); if (hexOk(x.color)) s.style.setProperty("--lc", "#" + x.color); l.append(s); } kids.push(l); }
       kids.push(commentBox(doc, data.author && data.author.login, data.created_at, data.url, data.body, data.repo, "gh-main"));
+      if (data.kind === "pr" && data.pr) kids.push(...prSections(doc, data));
       // 参照・関連コミットの要約(上にまとめて見えるようにする)
       const refs = events.filter((e) => ["referenced_by", "commit", "pr_commit", "connected"].includes(e.kind));
       if (refs.length) { const s = mk(doc, "details", null, "gh-refs"); s.open = true; s.append(mk(doc, "summary", `関連(参照・コミット・PR) ${refs.length}件`)); for (const e of refs) s.append(eventRow(doc, e, data.repo)); kids.push(s); }

@@ -93,6 +93,9 @@ query($login: String!, $number: Int!, $after: String) {
             }
             ... on PullRequest {
               number title url prState: state updatedAt body
+              isDraft merged reviewDecision
+              prAuthor: author { login }
+              commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
               labels(first: 20) { nodes { name } }
               repository { nameWithOwner }
             }
@@ -161,6 +164,13 @@ mutation($projectId: ID!, $itemId: ID!, $afterId: ID) {
   }) {
     items(first: 1) { totalCount }
   }
+}
+"""
+
+
+_ADD_ITEM_MUTATION = """
+mutation($projectId: ID!, $contentId: ID!) {
+  addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) { item { id } }
 }
 """
 
@@ -449,6 +459,20 @@ class TaskSource:
                 "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         return {"ok": True, "task": task, "warnings": warnings}
 
+    def add_content_item(self, content_id: str) -> str:
+        """既存のissue/PR(GraphQLノードID)をProjectへ追加し、item_idを返す(既にあれば同じIDが返る=冪等)。"""
+        if self.mock:
+            raise RuntimeError("モックモードではPRを追加できません")
+        self.list_tasks()  # project_id を確保
+        data = self._graphql(_ADD_ITEM_MUTATION, {"projectId": self._project_id, "contentId": content_id})
+        with self._lock:
+            self._cache_at = 0.0
+        return data["addProjectV2ItemById"]["item"]["id"]
+
+    def graphql(self, query: str, variables: dict) -> dict:
+        """同期処理などモジュール外から使うための薄い公開口(読み取り・追加系のみに使う)。"""
+        return self._graphql(query, variables)
+
     # ---- 内部 ----
 
     @staticmethod
@@ -550,8 +574,19 @@ class TaskSource:
                     if (status_name or "").casefold() == "done":
                         continue
                     status_name = "Done"
+                is_pr = "prState" in content
+                pr = None
+                if is_pr:
+                    cn = ((content.get("commits") or {}).get("nodes") or [{}])
+                    roll = (((cn[0] or {}).get("commit") or {}).get("statusCheckRollup") or {}).get("state")
+                    pr = {"author": (content.get("prAuthor") or {}).get("login"),
+                          "draft": bool(content.get("isDraft")), "merged": bool(content.get("merged")),
+                          "review_decision": content.get("reviewDecision") or None,  # APPROVED/CHANGES_REQUESTED/REVIEW_REQUIRED/None
+                          "checks": roll}  # SUCCESS/FAILURE/ERROR/PENDING/EXPECTED/None
                 items.append({
                     "item_id": node["id"],
+                    "kind": "pr" if is_pr else ("draft" if is_draft else "issue"),
+                    "pr": pr,
                     "number": content.get("number"),  # Draftはnull
                     "title": content.get("draftTitle") or content.get("title") or "(無題)",
                     "url": content.get("url", ""),

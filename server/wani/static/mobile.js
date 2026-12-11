@@ -467,7 +467,17 @@ function renderTasksPage() {
   const hr = el("div", null, "m-row"); hr.style.gap = "6px";
   const game = el("button", "🎮", "m-btn ghost m-sq"); game.type = "button"; game.title = "ぼうけん・リスト・マップ(ゲーム表示)"; game.setAttribute("aria-label", "ゲーム表示(ぼうけん・リスト・マップ)"); game.addEventListener("click", () => setTab("game"));
   const rf = el("button", "更新", "m-btn ghost"); rf.type = "button"; rf.addEventListener("click", () => loadTasksPage(true));
-  hr.append(rf, game); head.append(hr); kids.push(head);
+  const sy = el("button", TK.syncing ? "同期中…" : "PR同期", "m-btn ghost"); sy.type = "button"; sy.disabled = !!TK.syncing; sy.title = "レビュー依頼されたPRをボードに取り込む";
+  sy.addEventListener("click", async () => {
+    TK.syncing = true; renderTasksPage();
+    try {
+      const r = await postJson("api/review-sync", {}), j = r.json || {};
+      if (r.ok && j.ok) { TK.msg = `PR同期: 対象${j.targets}件 / 追加${j.added.length}・移動${j.moved.length}・完了${j.done.length}` + (j.errors && j.errors.length ? ` / 一部失敗: ${j.errors.join("; ")}` : ""); TK.err = null; }
+      else TK.err = "PR同期に失敗しました: " + (j.error || errOf(r));
+    } catch (e) { TK.err = "PR同期に失敗しました: " + e.message; }
+    TK.syncing = false; loadTasksPage(true);
+  });
+  hr.append(sy, rf, game); head.append(hr); kids.push(head);
   if (TK.err) kids.push(el("div", TK.err, "m-err"));
   if (TK.msg) kids.push(el("div", TK.msg, "m-info"));
   if (!TK.state) { kids.push(el("div", TK.err ? "" : "読み込み中…", "m-empty")); p.replaceChildren(...kids); return; }
@@ -528,6 +538,7 @@ function taskCard(t) {
   const sub = [t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : null, t.ageText || null].filter(Boolean).join(" ・ ");
   if (sub) c.append(el("div", sub, "m-tsub" + (t.staleReview ? " stale" : "")));
   c.append(el("div", t.title, "ttl"));
+  { const bs = W.prBadges(t); if (bs.length) { const r = el("div", null, "m-prb-row prb-row"); for (const b of bs) r.append(el("span", b.text, "m-prb prb-" + b.cls)); c.append(r); } }
   const meta = el("div", null, "m-tmeta");
   const k = el("span", t.category || "未分類", "m-cat" + (t.category ? "" : " none")); if (t.category) k.style.setProperty("--h", W.catHue(t.category)); meta.append(k);
   if (t.dueInfo.kind !== "none") meta.append(el("span", t.dueInfo.kind === "later" ? "期限 " + t.dueInfo.md : `${t.dueInfo.label}(${t.dueInfo.md})`, "m-due " + t.dueInfo.kind));
@@ -621,6 +632,7 @@ function openTaskDetail(id) {
   openSheet((sh) => {
     sh.classList.add("tall");
     sh.append(el("div", t.title, "sheet-title"));
+    { const bs = W.prBadges(t); if (bs.length) { const r = el("div", null, "m-prb-row prb-row"); for (const b of bs) r.append(el("span", b.text, "m-prb prb-" + b.cls)); sh.append(r); } }
     sh.append(el("div", [t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : "ドラフト", t.status].join(" ・ "), "m-note"));
     if (t.url) sh.append(Object.assign(el("a", "GitHubで開く ↗", "m-btn ghost m-link"), { href: t.url, target: "_blank", rel: "noopener" }));
     sh.append(el("div", "状態: " + t.status + "(カードを長押ししてドラッグで移動)", "m-note"));

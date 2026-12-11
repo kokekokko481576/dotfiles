@@ -128,7 +128,21 @@
     let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) % 360; return h;
   }
 
+  // PRカードのバッジ: [{text, cls, title}]。PRであること・作者・レビュー状態・チェック状態・同期フェーズ。
+  // cls は task-detail.css の .prb-* に対応(DOMには触れない)
+  const DECISION = { APPROVED: ["承認済み", "ok"], CHANGES_REQUESTED: ["変更要求", "bad"], REVIEW_REQUIRED: ["レビュー待ち", "warn"] };
+  const CHECKS = { SUCCESS: ["✓ チェック成功", "ok"], FAILURE: ["✗ チェック失敗", "bad"], ERROR: ["✗ チェックエラー", "bad"], PENDING: ["… チェック実行中", "warn"], EXPECTED: ["… チェック待ち", "warn"] };
+  function prBadges(t) {
+    if (!t || t.kind !== "pr" || !t.pr) return [];
+    const out = [{ text: t.pr.draft ? "PR(ドラフト)" : "PR", cls: "pr", title: "プルリクエスト" }];
+    if (t.pr.author) out.push({ text: "@" + t.pr.author, cls: "author", title: "作者" });
+    if (t.review_sync && t.review_sync.label) out.push({ text: t.review_sync.label, cls: t.review_sync.phase === "waiting_author" ? "wait" : "need", title: "あなたのレビュー状況(自動判定)" });
+    const d = DECISION[t.pr.review_decision]; if (d) out.push({ text: d[0], cls: d[1], title: "GitHub上のレビュー判定" });
+    const c = CHECKS[t.pr.checks]; if (c) out.push({ text: c[0], cls: c[1], title: "チェック(CI)の状態" });
+    return out;
+  }
+
   const api = { WORKFLOW, SIDE, norm, same, hint, nextStep, parseDay, dueInfo, ageDays, ageLabel, repoShort, enrich,
-    needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, scope, columns, catHue };
+    needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, scope, columns, catHue, prBadges };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WaniTasks = api;
 })(typeof window !== "undefined" ? window : globalThis);
