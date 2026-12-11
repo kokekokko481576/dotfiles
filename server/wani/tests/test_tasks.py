@@ -128,3 +128,11 @@ def test_status_update_warns_but_never_moves_unasked(api):
 def test_capacity_endpoint_works_without_sleep(api):
     c = api.get("/api/capacity").json()
     assert "method" in c and c["target"] is None and c["sleep"] is None and "hints" in c
+
+
+def test_body_is_clipped_for_state_payload():
+    import github_tasks
+    assert github_tasks._clip_body(None) == ""
+    assert github_tasks._clip_body("a\r\nb") == "a\nb"
+    out = github_tasks._clip_body("x" * 5000)
+    assert len(out) == 2001 and out.endswith("…")

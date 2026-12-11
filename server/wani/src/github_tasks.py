@@ -86,17 +86,18 @@ query($login: String!, $number: Int!, $after: String) {
           }
           content {
             ... on Issue {
-              number title url state updatedAt
+              number title url state updatedAt body
               labels(first: 20) { nodes { name } }
               repository { nameWithOwner }
             }
             ... on PullRequest {
-              number title url prState: state updatedAt
+              number title url prState: state updatedAt body
               labels(first: 20) { nodes { name } }
               repository { nameWithOwner }
             }
             ... on DraftIssue {
               draftTitle: title
+              draftBody: body
             }
           }
         }
@@ -161,6 +162,11 @@ mutation($projectId: ID!, $itemId: ID!, $afterId: ID) {
   }
 }
 """
+
+
+def _clip_body(text, limit=2000):
+    text = (text or "").replace("\r\n", "\n").strip()
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
 
 
 class TaskSource:
@@ -529,6 +535,8 @@ class TaskSource:
                     "due": due,
                     "closed": closed,
                     "category": category,
+                    # 詳細表示用の本文(長いものは切り詰める。/api/state は頻繁に呼ばれるため)
+                    "body": _clip_body(content.get("body") or content.get("draftBody")),
                     # 最後に触れた時刻(Projectの項目 or issue本体の新しい方)。Status変更もitemの更新に含まれる
                     "updated_at": max(filter(None, [node.get("updatedAt"), content.get("updatedAt")]), default=None),
                 })
