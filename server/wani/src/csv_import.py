@@ -303,7 +303,8 @@ def run(conn, actor: str, opts: dict, commit: bool) -> dict:
             return out
         ing.assign_source_ids(good, f"a{acct['id']}")
         res = ing.ingest_rows(conn, actor, "csv", acct, good)
-        out["plan"] = {k: res[k] for k in ("inserted", "inserted_review", "matched", "duplicate", "ignored", "ignored_total", "failed")}
+        out["plan"] = {k: res[k] for k in ("inserted", "inserted_review", "matched", "duplicate", "ignored", "ignored_total", "failed",
+                                          "recurring_linked", "recurring_review")}
         out["samples"] = res["samples"]
         out["failures"] = (bad + res["failures"])[:50]
         out["failed_total"] = len(bad) + res["failed"]

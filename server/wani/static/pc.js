@@ -465,8 +465,36 @@ function recHint() {
   if (a.kind === "card") { const pa = accounts.find((x) => x.id === a.payment_account_id); h.textContent = `カード払い: 毎月の日付を利用日として、締め日${a.closing_day}日・引落日${a.payment_day}日から引き落とし日を計算し、${pa ? pa.name : "引落口座"}から出ます。`; }
   else h.textContent = `${a.name}から、毎月の指定日に出ます(月末を超える日は月末)。`;
 }
+const splitAliases = (v) => v.split(/[、,\n]/).map((x) => x.trim()).filter(Boolean);
+async function loadCandidates() {
+  const [cd, rv] = await Promise.all([api("api/money/recurring/candidates").catch(() => ({ candidates: [] })), api("api/money/recurring/reviews").catch(() => ({ reviews: [] }))]);
+  const hc = $("rec-cands");
+  if (!cd.candidates.length) hc.replaceChildren(el("div", "過去明細から見つかった定期の候補はありません(同じ支払い元・同じ金額・似た店名で、別の月に2回以上出た支出が候補になります)。", "muted"));
+  else hc.replaceChildren(el("h3", "定期の候補(過去明細から)"), ...cd.candidates.map((c) => {
+    const row = el("div", null, "rec-cand"), txt = el("div", null, "grow"); txt.append(el("b", `${yen(c.amount)}`), ` ${c.pay_name}(${KIND_JA[c.pay_kind] || ""})・毎月${c.day_of_month}日ごろ・${c.count}回・直近の請求日 ${c.last_date}`, el("div", "明細表記: " + c.aliases.join(" / "), "alias"));
+    const b = el("button", "この候補で登録", "btn"); b.type = "button"; b.addEventListener("click", () => fillFromCandidate(c)); row.append(txt, b); return row; }));
+  const hr = $("rec-reviews");
+  if (!rv.reviews.length) { hr.replaceChildren(); return; }
+  hr.replaceChildren(el("h3", `定期の確認待ち(${rv.reviews.length}件)`), ...rv.reviews.map((r) => {
+    const row = el("div", null, "rec-review"), txt = el("div", null, "grow"), e = r.event;
+    txt.append(el("b", `${e.cashflow_at} ${e.title} ${yen(e.amount)}`), ` ${r.source_name || ""}`, el("div", e.review_note || "", "why")); row.append(txt);
+    for (const c of r.candidates) { const b = el("button", `「${c.title}」の実績にする`, "btn"); b.type = "button"; b.addEventListener("click", () => resolveRec(e.id, c.id)); row.append(b); }
+    const no = el("button", "別物(外す)", "btn"); no.type = "button"; no.addEventListener("click", () => resolveRec(e.id, null)); row.append(no); return row; }));
+}
+async function resolveRec(eventId, recId) {
+  try { await api(`api/money/events/${eventId}/resolve-recurring`, { method: "POST", headers: { "Content-Type": "application/json", "X-Wani-Actor": "pc-ui" }, body: JSON.stringify({ recurring_id: recId }) }); $("form-msg").textContent = recId == null ? "確認待ちを外しました" : "定期の実績として紐づけました(明細表記も保存)"; await loadMoney(); }
+  catch (err) { $("form-msg").textContent = "失敗: " + err.message; }
+}
+function fillFromCandidate(c) {
+  endRecEdit(); const f = $("f-recurring"); document.querySelector("details.forms").open = true;
+  f.elements.title.value = c.title; f.elements.amount.value = c.amount; f.elements.day_of_month.value = c.day_of_month; f.elements.aliases.value = c.aliases.join("、");
+  $("rec-kind").value = "expense"; fillPaySelect(c.pay_account_id); recHint();
+  $("rec-hint").textContent += " 表示名は分かりやすい名前に変えられます(明細表記は照合用の別名として別に保存されます)。";
+  f.scrollIntoView({ block: "center" }); f.elements.title.focus(); f.elements.title.select();
+}
 async function loadRecurring() {
   recList = (await api("api/money/recurring")).recurring;
+  loadCandidates();
   fillPaySelect();
   const byId = Object.fromEntries(accounts.map((a) => [a.id, a]));
   const rows = recList.map((r) => {
@@ -475,7 +503,8 @@ async function loadRecurring() {
     e.addEventListener("click", () => startRecEdit(r));
     t.addEventListener("click", async () => { try { await recPatch(r.id, { active: !r.active }); await loadMoney(); } catch (err) { $("form-msg").textContent = "失敗: " + err.message; } });
     act.append(e, t);
-    tr.append(el("td", r.title), el("td", r.kind === "income" ? "収入" : "支出"), el("td", yen(r.amount), "r"), el("td", src ? payLabel(src) : "—", "pay"), el("td", `毎月${r.day_of_month}日`), act);
+    const nm = el("td", r.title); if (r.aliases.length) nm.append(el("div", "明細表記: " + r.aliases.join(" / "), "muted"));
+    tr.append(nm, el("td", r.kind === "income" ? "収入" : "支出"), el("td", yen(r.amount), "r"), el("td", src ? payLabel(src) : "—", "pay"), el("td", `毎月${r.day_of_month}日`), act);
     return tr;
   });
   const host = $("rec-list");
@@ -487,7 +516,7 @@ function recPatch(id, body) { return api("api/money/recurring/" + id, { method: 
 function startRecEdit(r) {
   const f = $("f-recurring"); recEditId = r.id; f.classList.add("editing"); document.querySelector("details.forms").open = true;
   f.elements.title.value = r.title; $("rec-kind").value = r.kind; f.elements.amount.value = r.amount; f.elements.day_of_month.value = r.day_of_month;
-  f.elements.start_date.value = r.start_date; f.elements.end_date.value = r.end_date || "";
+  f.elements.start_date.value = r.start_date; f.elements.end_date.value = r.end_date || ""; f.elements.aliases.value = (r.aliases || []).join("、");
   fillPaySelect(r.card_account_id || r.account_id);  // 現在の支払い元を選択済みにする
   $("rec-kind").disabled = true; $("rec-title").textContent = `定期イベントを編集(#${r.id})`; $("rec-submit").textContent = "更新"; $("rec-cancel").hidden = false; f.scrollIntoView({ block: "center" });
 }
@@ -503,6 +532,7 @@ $("f-recurring").addEventListener("submit", async (ev) => {
   if (!a) { $("form-msg").textContent = "支払い元を選んでください"; return; }
   const body = { title: f.elements.title.value.trim(), kind: $("rec-kind").value, amount: +f.elements.amount.value, day_of_month: +f.elements.day_of_month.value, start_date: f.elements.start_date.value, cost_class: "fixed" };
   if (f.elements.end_date.value) body.end_date = f.elements.end_date.value;
+  body.aliases = splitAliases(f.elements.aliases.value);
   if (a.kind === "card") body.card_account_id = a.id; else body.account_id = a.id;
   try {
     if (recEditId != null) { const { cost_class, ...patch } = body; if (!patch.end_date) patch.end_date = null; if (a.kind !== "card") patch.card_account_id = null; await recPatch(recEditId, patch); $("form-msg").textContent = "更新しました"; endRecEdit(); }

@@ -164,3 +164,7 @@ body.m-dragging .m-board { scroll-snap-type: none; }
 .m-check { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 14px; font-weight: 600; }
 .m-check input { width: 22px; height: 22px; margin: 0; accent-color: hsl(var(--h, 140) 55% 40%); }
 .m-check:has(input:not(:checked)) { color: var(--sub, #777); border-style: dashed; text-decoration: line-through; }
+/* 定期の確認待ち(ADR 0018) */
+.m-rev { border-top: 1px solid var(--line); padding: 8px 0; } .m-rev-t { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
+.m-rev-act { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; } .m-rev-act .m-btn { width: 100%; font-size: 14px; }
+

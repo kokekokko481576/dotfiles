@@ -159,4 +159,10 @@ body.drawer-open main.wide { margin-right:min(480px, 94vw); }
 .rec-form.editing { border-color:var(--green); box-shadow:0 0 0 2px rgba(39,128,67,.15); }
 #rec-list table { width:100%; margin-top:6px; } #rec-list .off { color:var(--muted); text-decoration:line-through; }
 #rec-list .pay { white-space:nowrap; } #rec-list button { padding:1px 8px; margin-left:4px; }
+/* 定期候補(過去明細から)・確認待ち(ADR 0018) */
+.rec-form .rec-alias { flex-basis:100%; } .rec-form .rec-alias input { width:100%; }
+#rec-cands, #rec-reviews { margin:8px 0; } #rec-cands h3, #rec-reviews h3 { margin:6px 0; font-size:13px; }
+.rec-cand, .rec-review { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:6px 10px; margin:4px 0; border:1px solid var(--line); border-radius:8px; background:var(--card); box-shadow:var(--shadow); }
+.rec-review { border-color:var(--amber); } .rec-cand .grow, .rec-review .grow { flex:1 1 320px; min-width:0; overflow-wrap:anywhere; }
+.rec-cand .alias, .rec-review .why { color:var(--muted); font-size:12px; }
 

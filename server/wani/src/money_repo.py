@@ -287,24 +287,52 @@ def create_recurring(conn, actor, d: dict) -> dict:
     acct, card = resolve_pay_source(conn, d["kind"], d.get("account_id"), d.get("card_account_id"))
     cur = conn.execute(
         "INSERT INTO recurring_events(title,kind,cost_class,amount,amount_is_estimate,account_id,card_account_id,"
-        "day_of_month,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "day_of_month,start_date,end_date,aliases,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         (d["title"], d["kind"], d["cost_class"], d["amount"], int(d.get("amount_is_estimate", 0)),
-         acct, card, d["day_of_month"], _s(d["start_date"]), _s(d.get("end_date")), now_iso()))
+         acct, card, d["day_of_month"], _s(d["start_date"]), _s(d.get("end_date")),
+         json.dumps(norm_aliases(d.get("aliases")), ensure_ascii=False), now_iso()))
     audit(conn, actor, "create", "recurring_event", cur.lastrowid, {"title": d["title"], "kind": d["kind"]})
     conn.commit()
-    return _get(conn, "recurring_events", cur.lastrowid)
+    return get_recurring(conn, cur.lastrowid)
+
+
+def norm_aliases(v) -> list[str]:
+    """明細表記(照合用の別名)の正規化: 空白除去・重複排除・最大10件・各120文字まで。"""
+    out = []
+    for a in (v or []):
+        a = " ".join(str(a).split())[:120]
+        if a and a not in out:
+            out.append(a)
+    if len(out) > 10:
+        raise RepoError("明細表記は10件までです")
+    return out
+
+
+def _rec_out(r: dict) -> dict:
+    r = dict(r)
+    try:
+        r["aliases"] = json.loads(r.get("aliases") or "[]")
+    except ValueError:
+        r["aliases"] = []
+    return r
+
+
+def get_recurring(conn, id_):
+    return _rec_out(_get(conn, "recurring_events", id_))
 
 
 def list_recurring(conn):
-    return _rows(conn.execute("SELECT * FROM recurring_events ORDER BY id"))
+    return [_rec_out(r) for r in _rows(conn.execute("SELECT * FROM recurring_events ORDER BY id"))]
 
 
 def update_recurring(conn, actor, id_, patch: dict) -> dict:
     cur_rec = _get(conn, "recurring_events", id_)
+    if "aliases" in patch:
+        patch = {**patch, "aliases": json.dumps(norm_aliases(patch["aliases"]), ensure_ascii=False)}
     if patch.get("amount_is_estimate"):
         raise RepoError("見込み値の定期イベントは登録できません(固定額のみ)")
     allowed = {k: v for k, v in patch.items()
-               if k in ("title", "amount", "day_of_month", "end_date", "start_date", "active")}
+               if k in ("title", "amount", "day_of_month", "end_date", "start_date", "active", "aliases")}
     if "account_id" in patch or "card_account_id" in patch:  # 支払い元の変更(IDで指定。両方空は不可)
         acct, card = resolve_pay_source(conn, cur_rec["kind"], patch.get("account_id"), patch.get("card_account_id"))
         allowed["account_id"], allowed["card_account_id"] = acct, card
@@ -312,9 +340,9 @@ def update_recurring(conn, actor, id_, patch: dict) -> dict:
         raise RepoError("更新する項目がありません")
     conn.execute("UPDATE recurring_events SET " + ",".join(f"{k}=?" for k in allowed) + " WHERE id=?",
                  [*(_s(v) if k in ("end_date", "start_date") else v for k, v in allowed.items()), id_])
-    audit(conn, actor, "update", "recurring_event", id_, {k: v for k, v in allowed.items() if k != "amount"})
+    audit(conn, actor, "update", "recurring_event", id_, {k: v for k, v in allowed.items() if k not in ("amount", "aliases")})
     conn.commit()
-    return _get(conn, "recurring_events", id_)
+    return get_recurring(conn, id_)
 
 
 # ---------------------------------------------------------------- sync state / audit

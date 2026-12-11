@@ -11,6 +11,7 @@ import db
 import money
 import money_ingest
 import money_repo as repo
+import recurring_match
 
 router = APIRouter(prefix="/api/money", tags=["money"])
 MAX_FORECAST_DAYS = 400
@@ -91,6 +92,7 @@ class RecurringIn(BaseModel):
     cost_class: Literal["fixed", "semi_fixed", "variable"] = "fixed"
     amount: int = Field(gt=0)
     amount_is_estimate: bool = False
+    aliases: list[str] = Field(default_factory=list, max_length=10)  # 明細表記(照合用の別名)。表示名(title)とは別に持つ
     account_id: Optional[int] = None       # 支払い元(銀行口座など)。カードを選んだ場合も account_id か card_account_id にそのIDを入れる
     card_account_id: Optional[int] = None  # カード払い: 発生日=利用日。カードの締め日・引落日で引き落とし日を計算する
     day_of_month: int = Field(ge=1, le=31)
@@ -101,6 +103,7 @@ class RecurringIn(BaseModel):
 class RecurringPatch(BaseModel):
     title: Optional[str] = None
     amount: Optional[int] = Field(default=None, gt=0)
+    aliases: Optional[list[str]] = Field(default=None, max_length=10)  # 明細表記(照合用の別名)
     amount_is_estimate: Optional[bool] = None  # True は拒否(固定額のみ)
     day_of_month: Optional[int] = Field(default=None, ge=1, le=31)
     start_date: Optional[date] = None
@@ -219,10 +222,34 @@ def patch_event(event_id: int, body: EventPatch, conn=Depends(get_conn), who: st
     return _call(repo.update_event, conn, who, event_id, body.model_dump(exclude_unset=True))
 
 
+class ResolveIn(BaseModel):
+    recurring_id: Optional[int] = None  # 選んだ定期の実績にする。null=別物として確認待ちを外す
+
+
+@router.get("/recurring/candidates")
+def recurring_candidates(conn=Depends(get_conn)):
+    """過去明細から定期候補(同じ支払い元・同じ金額・似た店名で別の月に2回以上)。"""
+    return {"candidates": recurring_match.candidates(conn)}
+
+
+@router.get("/recurring/reviews")
+def recurring_reviews(conn=Depends(get_conn)):
+    """定期との照合が曖昧で確認待ちの明細(候補の定期つき)。"""
+    return {"reviews": recurring_match.reviews(conn)}
+
+
+@router.post("/events/{event_id}/resolve-recurring")
+def resolve_recurring(event_id: int, body: ResolveIn, conn=Depends(get_conn), who: str = Depends(actor)):
+    return _call(recurring_match.resolve, conn, who, event_id, body.recurring_id)
+
+
 @router.post("/events/import")
 def import_event(body: ImportIn, conn=Depends(get_conn), who: str = Depends(actor)):
     d = body.model_dump(exclude={"source", "source_id"})
-    return _call(repo.import_event, conn, who, body.source, body.source_id, d)
+    res = _call(repo.import_event, conn, who, body.source, body.source_id, d)
+    if res.get("result") in ("inserted", "inserted_review"):  # 定期の予測を実績に置き換える(曖昧なら確認待ち)
+        res["recurring"] = _call(recurring_match.match_event, conn, who, res["event_id"], True)["result"]
+    return res
 
 
 # ---- 定期イベント

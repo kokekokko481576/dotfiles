@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta
 
 import money
 import money_repo as repo
+import recurring_match
 
 DUP_WINDOW_DAYS = repo.DUP_WINDOW_DAYS
 MAX_TXNS = 5000
@@ -209,7 +210,9 @@ def ingest_row(conn, actor: str, source: str, acct: dict, r: dict, card_names=()
     if note:
         d["needs_review"], d["review_note"] = 1, note
     ev = repo.create_event(conn, actor, d, source=source, source_id=sid, commit=False)
-    return {"result": "inserted_review" if d.get("needs_review") else "inserted", "event_id": ev["id"]}
+    rm = recurring_match.match_event(conn, actor, ev["id"])  # 定期の予測を実績に置き換える(曖昧なら確認待ち)
+    return {"result": "inserted_review" if d.get("needs_review") else "inserted", "event_id": ev["id"],
+            "recurring": rm["result"]}
 
 
 def ingest_rows(conn, actor: str, source: str, acct: dict, rows: list[dict]) -> dict:
@@ -230,13 +233,16 @@ def ingest_rows(conn, actor: str, source: str, acct: dict, rows: list[dict]) -> 
             failures.append({"ref": r.get("ref"), "reason": str(e)[:200]})
             continue
         counts[res["result"]] += 1
+        if res.get("recurring") in ("linked", "review"):
+            counts["recurring_" + res["recurring"]] += 1
         if res["result"] == "ignored":
             ignored[res["reason"]] += 1
         if res["result"] in ("matched", "inserted_review") and len(samples) < 30:
             samples.append({"ref": r.get("ref"), "date": r["date"].isoformat(), "amount": r["amount"],
                             "title": r["title"], "result": res["result"], "event_id": res.get("event_id")})
     return {"inserted": counts["inserted"], "inserted_review": counts["inserted_review"], "matched": counts["matched"],
-            "duplicate": counts["duplicate"], "ignored": dict(ignored), "ignored_total": sum(ignored.values()),
+            "duplicate": counts["duplicate"], "recurring_linked": counts["recurring_linked"],
+            "recurring_review": counts["recurring_review"], "ignored": dict(ignored), "ignored_total": sum(ignored.values()),
             "failed": counts["failed"], "failures": failures[:50], "samples": samples}
 
 
@@ -307,13 +313,15 @@ def ingest_moneyforward(conn, actor: str, payload: dict, dry_run=False, now: dat
                 failures.append({"ref": f"txn[{i}]", "reason": str(e)})
                 continue
             by_acct.setdefault(t["account_key"], []).append(row)
-        tx = {"inserted": 0, "inserted_review": 0, "matched": 0, "duplicate": 0, "failed": 0, "ignored": {},
+        tx = {"inserted": 0, "inserted_review": 0, "matched": 0, "duplicate": 0, "failed": 0, "recurring_linked": 0,
+              "recurring_review": 0, "ignored": {},
               "ignored_total": 0, "samples": []}
         for key, rows in by_acct.items():
             acc = res[key]["account"]
             assign_source_ids(rows, f"{key}")
             r = ingest_rows(conn, actor, source, acc, rows)
-            for k in ("inserted", "inserted_review", "matched", "duplicate", "failed", "ignored_total"):
+            for k in ("inserted", "inserted_review", "matched", "duplicate", "failed", "ignored_total",
+                      "recurring_linked", "recurring_review"):
                 tx[k] += r[k]
             for k, v in r["ignored"].items():
                 tx["ignored"][k] = tx["ignored"].get(k, 0) + v

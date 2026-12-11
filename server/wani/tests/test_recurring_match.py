@@ -1,0 +1,205 @@
+"""定期候補(過去明細から)と、実績明細との照合・二重計上防止。名前・金額はすべて架空。ADR 0018。"""
+import base64
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+H = {"X-Wani-Actor": "pytest"}
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("WANI_DB_PATH", str(tmp_path / "m.db"))
+    import money_api
+    app = FastAPI()
+    app.include_router(money_api.router)
+    return TestClient(app)
+
+
+ACCTS = [{"key": "bankA", "name": "テスト銀行A", "kind": "bank"},
+         {"key": "cardA", "name": "テストカードA", "kind": "card", "closing_day": 15, "payment_day": 10, "payment_account_key": "bankA"}]
+
+
+def mf(c, txns, accounts=ACCTS, balances=None):
+    r = c.post("/api/money/ingest/moneyforward", json={"accounts": accounts, "balances": balances or [], "transactions": txns}, headers=H)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def t(key, date, amount, title, **kw):
+    return {"account_key": key, "date": date, "amount": amount, "title": title, **kw}
+
+
+def ids(c):
+    return {a["name"]: a["id"] for a in c.get("/api/money/accounts").json()["accounts"]}
+
+
+def mkrec(c, **kw):
+    body = {"title": "動画配信", "kind": "expense", "amount": 1490, "day_of_month": 12, "start_date": "2026-10-01", **kw}
+    r = c.post("/api/money/recurring", json=body, headers=H)
+    assert r.status_code == 201 or r.status_code == 200, r.text
+    return r.json()
+
+
+def forecast(c, **kw):
+    return c.get("/api/money/forecast", params={"start": "2026-12-01", "end": "2027-02-28", **kw}).json()
+
+
+def test_candidates_need_same_source_amount_similar_name_and_distinct_months(client):
+    mf(client, [
+        t("bankA", "2026-10-12", -1490, "ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ"), t("bankA", "2026-11-12", -1490, "テストベン コウバイ"),
+        t("bankA", "2026-11-20", -300, "同月2回"), t("bankA", "2026-11-20", -300, "同月2回"),   # 同じ月だけ → 候補にしない
+        t("bankA", "2026-10-05", -980, "金額が違う"), t("bankA", "2026-11-05", -990, "金額が違う"),
+        t("cardA", "2026-10-03", -500, "テストカフェ"), t("cardA", "2026-11-03", -500, "テストカフェ"),
+        t("bankA", "2026-10-03", -500, "テストカフェ"), t("bankA", "2026-11-04", -500, "テストカフェ"),   # 同じ店でも支払い元が違えば別
+    ])
+    cs = client.get("/api/money/recurring/candidates").json()["candidates"]
+    by = {(c["pay_name"], c["amount"]): c for c in cs}
+    assert set(by) == {("テスト銀行A", 1490), ("テストカードA", 500), ("テスト銀行A", 500)}
+    c = by[("テスト銀行A", 1490)]
+    assert c["count"] == 2 and c["last_date"] == "2026-11-12" and c["day_of_month"] == 12 and c["pay_kind"] == "bank"
+    assert len(c["aliases"]) == 2 and c["pay_account_id"] == ids(client)["テスト銀行A"]
+    card = by[("テストカードA", 500)]
+    assert card["pay_kind"] == "card" and card["pay_account_id"] == ids(client)["テストカードA"]
+    # 定期を登録すると、その候補は出なくなる(別名で照合)
+    mkrec(client, account_id=ids(client)["テスト銀行A"], aliases=["ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ"])
+    assert (("テスト銀行A", 1490) not in {(c["pay_name"], c["amount"]) for c in client.get("/api/money/recurring/candidates").json()["candidates"]})
+
+
+def test_aliases_are_saved_edited_normalized_and_limited(client):
+    bank = ids(mf(client, []) and client)["テスト銀行A"]
+    r = mkrec(client, account_id=bank, aliases=["  ﾃｽﾄ  ｺｳﾊﾞｲ ", "ﾃｽﾄ ｺｳﾊﾞｲ", ""])
+    assert r["aliases"] == ["ﾃｽﾄ ｺｳﾊﾞｲ"] and r["title"] == "動画配信"   # 表示名は明細表記に寄せない
+    p = client.patch(f"/api/money/recurring/{r['id']}", json={"aliases": ["A店", "B店"]}, headers=H).json()
+    assert p["aliases"] == ["A店", "B店"] and p["title"] == "動画配信" and p["amount"] == 1490
+    assert client.patch(f"/api/money/recurring/{r['id']}", json={"amount": 2000}, headers=H).json()["aliases"] == ["A店", "B店"]
+    assert client.get("/api/money/recurring").json()["recurring"][0]["aliases"] == ["A店", "B店"]
+    assert client.patch(f"/api/money/recurring/{r['id']}", json={"aliases": [f"x{i}" for i in range(11)]}, headers=H).status_code == 422
+
+
+def test_bank_statement_replaces_forecast_once(client):
+    mf(client, [], balances=[{"account_key": "bankA", "as_of": "2026-12-01", "amount": 100000}])
+    bank = ids(client)["テスト銀行A"]
+    rec = mkrec(client, account_id=bank, aliases=["ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ"])
+    before = [e for e in forecast(client)["events"] if e["title"] == "動画配信"]
+    assert [e["date"] for e in before] == ["2026-12-12", "2027-01-12", "2027-02-12"]
+    r = mf(client, [t("bankA", "2026-12-14", -1490, "ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ")])   # 土日で2日遅れて引き落とし
+    assert r["transactions"]["inserted"] == 1 and r["transactions"]["recurring_linked"] == 1
+    ev = client.get("/api/money/events").json()["events"][0]
+    assert ev["recurring_id"] == rec["id"] and ev["recurring_period"] == "2026-12" and not ev["needs_review"]
+    after = forecast(client)["events"]
+    dec = [e for e in after if e["date"].startswith("2026-12") and e["title"] in ("動画配信", "ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ")]
+    assert [(e["title"], e["source"]) for e in dec] == [("ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ", "event")]   # 12月分は実績1件だけ
+    assert sum(1 for e in after if e["title"] == "動画配信") == 2                     # 1月・2月は予測のまま
+    f = forecast(client)
+    assert [p["total"] for p in f["points"] if p["date"] == "2026-12-31"] == [100000 - 1490]
+    # 再同期・再取り込みでは増えも再照合もしない
+    assert mf(client, [t("bankA", "2026-12-14", -1490, "ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ")])["transactions"]["duplicate"] == 1
+
+
+def test_card_usage_links_by_usage_month_for_card_recurring(client):
+    mf(client, [], balances=[{"account_key": "bankA", "as_of": "2026-12-01", "amount": 100000}])
+    card = ids(client)["テストカードA"]
+    rec = mkrec(client, card_account_id=card, aliases=["ﾃｽﾄﾍﾞﾝ"])
+    r = mf(client, [t("cardA", "2026-12-13", -1490, "ﾃｽﾄﾍﾞﾝ ﾃﾞﾝｷ")])
+    assert r["transactions"]["recurring_linked"] == 1
+    ev = client.get("/api/money/events").json()["events"][0]
+    assert ev["recurring_id"] == rec["id"] and ev["recurring_period"] == "2026-12" and ev["cashflow_at"] == "2027-01-10"
+    shown = [e for e in forecast(client)["events"] if e["date"] == "2027-01-10"]
+    assert len(shown) == 1 and shown[0]["source"] == "event"
+    c = client.get("/api/money/conservative", params={"today": "2026-12-20"}).json()
+    assert c["conservative_total"] == 100000 - 1490
+
+
+def test_no_match_when_amount_source_or_date_differ_or_inactive(client):
+    mf(client, [])
+    a = ids(client)
+    mkrec(client, account_id=a["テスト銀行A"], aliases=["ﾃｽﾄ"])
+    for txn in [t("bankA", "2026-12-12", -1491, "ﾃｽﾄ"), t("bankA", "2026-12-22", -1490, "ﾃｽﾄ"),
+                t("cardA", "2026-12-12", -1490, "ﾃｽﾄ"), t("bankA", "2026-12-12", 1490, "ﾃｽﾄ")]:
+        r = mf(client, [txn])["transactions"]
+        assert r["recurring_linked"] == 0 and r["recurring_review"] == 0, txn
+    assert all(not e["needs_review"] or e["title"] != "ﾃｽﾄ" for e in client.get("/api/money/events").json()["events"] if e["amount"] == 1491)
+
+
+def test_ambiguous_candidates_are_not_merged_and_can_be_resolved(client):
+    mf(client, [], balances=[{"account_key": "bankA", "as_of": "2026-12-01", "amount": 100000}])
+    bank = ids(client)["テスト銀行A"]
+    r1 = mkrec(client, title="サービスA", account_id=bank, aliases=["ﾃｽﾄ"], day_of_month=12)
+    r2 = mkrec(client, title="サービスB", account_id=bank, aliases=["ﾃｽﾄ"], day_of_month=13)
+    r = mf(client, [t("bankA", "2026-12-12", -1490, "ﾃｽﾄ ｻｰﾋﾞｽ")])["transactions"]
+    assert r["recurring_linked"] == 0 and r["recurring_review"] == 1
+    ev = client.get("/api/money/events").json()["events"][0]
+    assert ev["recurring_id"] is None and ev["needs_review"] and "複数" in ev["review_note"]
+    rv = client.get("/api/money/recurring/reviews").json()["reviews"]
+    assert len(rv) == 1 and {c["title"] for c in rv[0]["candidates"]} == {"サービスA", "サービスB"} and rv[0]["source_name"] == "テスト銀行A"
+    # 確認待ちの間は統合されていない(予測も残る)=二重計上に見えるのでわかる状態
+    assert any(e["title"] == "サービスA" and e["date"] == "2026-12-12" for e in forecast(client)["events"])
+    res = client.post(f"/api/money/events/{ev['id']}/resolve-recurring", json={"recurring_id": r1["id"]}, headers=H)
+    assert res.status_code == 200 and res.json()["recurring_id"] == r1["id"] and not res.json()["needs_review"]
+    assert client.get("/api/money/recurring/reviews").json()["reviews"] == []
+    assert not any(e["title"] == "サービスA" and e["date"] == "2026-12-12" for e in forecast(client)["events"])
+    assert client.get("/api/money/recurring").json()["recurring"][0]["aliases"] == ["ﾃｽﾄ"]   # 既存の別名で一致するので増やさない
+    # 同じ回を別の明細で二重に紐づけようとすると拒否
+    mf(client, [t("bankA", "2026-12-12", -1490, "別の明細")])
+    other = next(e for e in client.get("/api/money/events").json()["events"] if e["title"] == "別の明細")
+    assert client.post(f"/api/money/events/{other['id']}/resolve-recurring", json={"recurring_id": r1["id"]}, headers=H).status_code == 409
+
+
+def test_alias_mismatch_with_single_candidate_goes_to_review_then_learns_alias(client):
+    mf(client, [], balances=[{"account_key": "bankA", "as_of": "2026-12-01", "amount": 100000}])
+    bank = ids(client)["テスト銀行A"]
+    rec = mkrec(client, title="家の電気", account_id=bank, amount=7000, day_of_month=25)   # 別名なし・表示名が明細と違う
+    r = mf(client, [t("bankA", "2026-12-25", -7000, "ﾃｽﾄﾃﾞﾝﾘｮｸ")])["transactions"]
+    assert r["recurring_linked"] == 0 and r["recurring_review"] == 1
+    ev = client.get("/api/money/events").json()["events"][0]
+    assert "明細表記が違います" in ev["review_note"]
+    client.post(f"/api/money/events/{ev['id']}/resolve-recurring", json={"recurring_id": rec["id"]}, headers=H)
+    # 翌月は別名が保存されているので自動で置き換わる
+    r = mf(client, [t("bankA", "2027-01-25", -7000, "ﾃｽﾄﾃﾞﾝﾘｮｸ")])["transactions"]
+    assert r["recurring_linked"] == 1 and r["recurring_review"] == 0
+    # 「別物」として外す
+    rec2 = mkrec(client, title="別件", account_id=bank, amount=800, day_of_month=3)
+    mf(client, [t("bankA", "2027-01-03", -800, "ﾋﾞｯｸﾘ")])
+    e2 = next(e for e in client.get("/api/money/events").json()["events"] if e["title"] == "ﾋﾞｯｸﾘ")
+    d = client.post(f"/api/money/events/{e2['id']}/resolve-recurring", json={"recurring_id": None}, headers=H).json()
+    assert d["recurring_id"] is None and not d["needs_review"]
+
+
+def test_csv_import_and_events_import_api_also_reconcile(client):
+    mf(client, [])
+    bank = ids(client)["テスト銀行A"]
+    mkrec(client, account_id=bank, aliases=["ﾃｽﾄﾍﾞﾝ"], day_of_month=12)
+    csv = "取扱日,摘要,受入金額,払出金額,残高\n2026/12/12,ﾃｽﾄﾍﾞﾝ,,1490,50000\n"
+    body = {"content_b64": base64.b64encode(csv.encode()).decode(), "profile": "yucho", "account_id": bank}
+    p = client.post("/api/money/csv/preview", json=body, headers=H).json()
+    assert p["plan"]["recurring_linked"] == 1
+    assert client.post("/api/money/csv/import", json=body, headers=H).json()["plan"]["recurring_linked"] == 1
+    assert client.post("/api/money/csv/import", json=body, headers=H).json()["plan"]["duplicate"] == 1
+    r = client.post("/api/money/events/import", json={"source": "muse", "source_id": "x1", "kind": "expense", "status": "settled",
+                    "title": "ﾃｽﾄﾍﾞﾝ", "amount": 1490, "account_id": bank, "cashflow_at": "2027-01-12"}, headers=H).json()
+    assert r["result"] == "inserted" and r["recurring"] == "linked"
+
+
+def test_existing_flows_unchanged_cardless_recurring_and_manual_event(client):
+    mf(client, [], balances=[{"account_key": "bankA", "as_of": "2026-12-01", "amount": 100000}])
+    bank = ids(client)["テスト銀行A"]
+    rec = mkrec(client, account_id=bank)   # 別名なし(従来どおりの定期)
+    assert rec["aliases"] == []
+    ev = client.post("/api/money/events", json={"kind": "expense", "status": "committed", "title": "手入力", "amount": 1490,
+                     "account_id": bank, "committed_at": "2026-12-12", "cashflow_at": "2026-12-12", "recurring_id": rec["id"]}, headers=H)
+    assert ev.status_code == 201 and ev.json()["recurring_period"] == "2026-12"
+    assert not any(e["title"] == "動画配信" and e["date"] == "2026-12-12" for e in forecast(client)["events"])
+
+
+def test_ui_wiring_candidates_aliases_and_reviews_pc_and_mobile():
+    from pathlib import Path
+    st = Path(__file__).resolve().parent.parent / "static"
+    rd = lambda n: (st / n).read_text(encoding="utf-8")
+    pc, pcjs, mo = rd("pc.html"), rd("pc.js"), rd("mobile.js")
+    assert 'id="rec-cands"' in pc and 'id="rec-reviews"' in pc and 'name="aliases"' in pc and "明細表記" in pc
+    for js in (pcjs, mo):
+        assert "recurring/candidates" in js and "recurring/reviews" in js and "resolve-recurring" in js and "aliases" in js
+    assert "過去明細" in pcjs and "過去明細" in mo
+    assert "prefers-color-scheme" not in rd("pc.css")

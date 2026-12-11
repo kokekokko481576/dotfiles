@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ワニ博士 PC</title>
-<link rel="stylesheet" href="pc.css?v=13">
+<link rel="stylesheet" href="pc.css?v=14">
 <link rel="stylesheet" href="task-detail.css?v=2">
 <link rel="stylesheet" href="money-sync.css?v=1">
 </head>
@@ -52,6 +52,7 @@
       <div id="sync-banner" class="banner" hidden></div>
       <div id="fresh-banner" class="banner err" hidden></div>
       <div id="fresh-basis" class="muted" hidden></div>
+      <div id="rec-reviews"></div>
 
       <div class="metrics">
         <div class="metric">
@@ -124,6 +125,7 @@
           <select name="card_account_id" class="acct-select"><option value="">カード(カード購入のみ)</option></select>
           <label>確定日 <input name="committed_at" type="date"></label><label>入出金日 <input name="cashflow_at" type="date"></label>
           <button>登録</button></form>
+        <div id="rec-cands"></div>
         <form id="f-recurring" class="rec-form"><b id="rec-title">定期イベント</b> <span class="muted">(金額が固定のものだけ。変動するものは計画支出で)</span>
           <div id="rec-empty" class="banner" hidden>登録済みの銀行口座・カードがありません。先に上の「口座」フォームで口座(カードは締め日・引落日・引落口座も)を登録してください。
             <button type="button" id="rec-goto-account" class="btn">口座フォームへ</button></div>
@@ -134,6 +136,7 @@
           <label>毎月(日) <input name="day_of_month" type="number" min="1" max="31" inputmode="numeric" placeholder="1〜31" required></label>
           <label>開始日 <input name="start_date" type="date" required></label>
           <label>終了日(任意) <input name="end_date" type="date"></label>
+          <label class="rec-alias">明細表記(照合用の別名・「、」区切り) <input name="aliases" placeholder="例: ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ(銀行・カードの明細に出る表記)"></label>
           <button id="rec-submit">追加</button><button type="button" id="rec-cancel" class="btn" hidden>編集をやめる</button>
           <div id="rec-hint" class="muted rec-hint"></div></form>
         <div id="rec-list"></div>
@@ -210,6 +213,6 @@
 <script src="md.js?v=1"></script>
 <script src="money-sync.js?v=1"></script>
 <script src="task-detail.js?v=2"></script>
-<script src="pc.js?v=14"></script>
+<script src="pc.js?v=15"></script>
 </body>
 </html>

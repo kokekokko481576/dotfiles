@@ -167,7 +167,14 @@ _V4 = """
 ALTER TABLE recurring_events ADD COLUMN card_account_id INTEGER REFERENCES accounts(id);
 """
 
-MIGRATIONS = [(1, _V1), (2, _V2), (3, _V3), (4, _V4)]
+_V5 = """
+-- 定期イベントの「明細表記」(照合用の別名。JSON配列)。表示名とは別に持つ(ADR 0018)
+ALTER TABLE recurring_events ADD COLUMN aliases TEXT NOT NULL DEFAULT '[]';
+-- 明細と定期の照合が曖昧だったときの候補(定期IDのJSON配列)。確認待ちで本人が選ぶ
+ALTER TABLE money_events ADD COLUMN recurring_candidates TEXT;
+"""
+
+MIGRATIONS = [(1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5)]
 
 _lock = threading.Lock()
 _migrated: set[str] = set()
