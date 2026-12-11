@@ -250,7 +250,7 @@ def test_migration_idempotent_and_db_path_env(tmp_path, monkeypatch):
     import db
     monkeypatch.setenv("WANI_DB_PATH", str(tmp_path / "sub" / "x.db"))
     c = db.connect()
-    assert db.migrate(c) == 2 and db.migrate(c) == 2  # 再実行しても壊れない
+    assert db.migrate(c) == 3 and db.migrate(c) == 3  # 再実行しても壊れない
     assert (tmp_path / "sub" / "x.db").exists()
     c.close()
 
@@ -296,7 +296,7 @@ def test_safety_level_is_optional_default_zero(conn):
 
 def test_connections_list_and_state_without_credentials(conn):
     v = {c["key"]: c for c in repo.connections_view(conn)}
-    assert set(v) == {"gmail_notice", "csv_import", "muse_sync", "manual"}
+    assert set(v) == {"gmail_notice", "moneyforward", "csv_import", "muse_sync", "manual"}
     g = v["gmail_notice"]
     assert g["status"] == "not_configured" and g["auth"] == "oauth" and g["login_available"] is False
     assert g["last_sync_at"] is None and g["needs_reauth"] is False and g["import_method"]

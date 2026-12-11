@@ -6,6 +6,7 @@
 <title>ワニ博士 PC</title>
 <link rel="stylesheet" href="pc.css?v=12">
 <link rel="stylesheet" href="task-detail.css?v=2">
+<link rel="stylesheet" href="money-sync.css?v=1">
 </head>
 <body>
 <header class="ribbon">
@@ -49,6 +50,8 @@
     <div class="card">
       <h2>お金 <span id="money-empty" class="muted" hidden>(口座が未登録です。下の「登録」から追加)</span></h2>
       <div id="sync-banner" class="banner" hidden></div>
+      <div id="fresh-banner" class="banner err" hidden></div>
+      <div id="fresh-basis" class="muted" hidden></div>
 
       <div class="metrics">
         <div class="metric">
@@ -191,14 +194,17 @@
     <div class="card">
       <h2>接続</h2>
       <p class="muted">取り込み経路の状態を確認します。<b>パスワードやトークンなどの認証情報はこの画面では預かりません。</b>
-        銀行・カード・証券・Amazon は個人向けの公式APIが無いことが多いため、通知メール・CSV・手動入力・Muse経由の同期を組み合わせます。</p>
+        銀行・カード・証券・Amazon は個人向けの公式APIが無いことが多いため、マネーフォワードME(Muse経由)・CSV・手動入力・通知メールを組み合わせます。</p>
       <table id="conn-table"><thead><tr><th>接続</th><th>取り込み方法</th><th>状態</th><th>最終同期</th><th>再認証</th><th></th></tr></thead><tbody></tbody></table>
+      <div id="conn-sources"></div>
+      <div id="conn-csv"></div>
     </div>
   </section>
 </main>
 <script src="task-board.js?v=5"></script>
 <script src="md.js?v=1"></script>
+<script src="money-sync.js?v=1"></script>
 <script src="task-detail.js?v=2"></script>
-<script src="pc.js?v=12"></script>
+<script src="pc.js?v=13"></script>
 </body>
 </html>

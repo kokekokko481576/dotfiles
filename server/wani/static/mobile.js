@@ -212,14 +212,15 @@ async function openMoneySheet(preset = {}) {
 }
 
 // ======================================================= お金
+const MS = window.WaniMoneySync;
 const moneyState = { accounts: null, days: 90, tog: { recurring: true, planned: true, income: true }, fc: null, cons: null, conns: null, sel: null };
 async function loadMoney() {
   renderMoney();
   try {
     const t = moneyState.tog;
     const qs = new URLSearchParams({ days: moneyState.days, include_income: t.income, include_recurring: t.recurring, include_planned: t.planned, include_reimbursement: false });
-    const [acc, cons, fc, conns] = await Promise.all([api("api/money/accounts"), api("api/money/conservative"), api("api/money/forecast?" + qs), api("api/money/connections")]);
-    Object.assign(moneyState, { accounts: acc.accounts, cons, fc, conns: conns.connections, err: null, sel: null });
+    const [acc, cons, fc, conns, src] = await Promise.all([api("api/money/accounts"), api("api/money/conservative"), api("api/money/forecast?" + qs), api("api/money/connections"), api("api/money/sources").catch(() => null)]);
+    Object.assign(moneyState, { accounts: acc.accounts, cons, fc, conns: conns.connections, src, err: null, sel: null });
   } catch (e) { moneyState.err = e.message; }
   if (tab === "money") renderMoney();
 }
@@ -231,12 +232,14 @@ function renderMoney() {
   const { cons, fc } = S;
   const auto = S.conns.filter((c) => c.key !== "manual" && c.status !== "disabled");
   if (!auto.some((c) => c.status === "connected")) { const w = el("div", null, "m-warn"); w.append("自動取り込みが未接続です。カード利用などの最新分は未反映の可能性があります。"); kids.push(w); }
+  { const t = MS.attentionText(S.src); if (t) kids.push(el("div", t, "m-err")); }
   const top = card(); const g = el("div", null, "m-grid2");
   const c1 = el("div", null, "m-kv"); c1.append(el("div", "確定支出控除後残高", "k"), el("div", yen(cons.conservative_total), "m-big " + (cons.conservative_total < 0 ? "m-neg" : "")));
   const c2 = el("div", null, "m-kv"); c2.append(el("div", "実残高", "k"), el("div", yen(cons.actual_total), "m-mid"));
   g.append(c1, c2); top.append(g);
   const mn = el("div", null, "m-kv"); mn.style.marginTop = "10px"; mn.append(el("div", `最低予測残高 ${dlabel(fc.min_balance.date).replace(/\(.\)/, "")}`, "k"), el("div", yen(fc.min_balance.total), "m-mid " + (fc.min_balance.total < 0 ? "m-neg" : ""))); top.append(mn);
   if (cons.warnings && cons.warnings.length) top.append(el("div", "⚠ " + cons.warnings[0], "m-note"));
+  { const bs = MS.basisLine(S.src); if (bs) top.append(el("div", bs, "m-note")); }
   kids.push(top);
   const warn = [];
   if (fc.first_negative_date) warn.push(`合計が ${dlabel(fc.first_negative_date)} にマイナスになります。`);
@@ -421,7 +424,7 @@ async function loadConn() {
   const r = await fetchInto("conns", "api/money/connections"); if (tab !== "conn") return;
   const kids = [], head = el("div", null, "m-head"); head.append(el("h1", "接続")); kids.push(head);
   if (!r.ok) { kids.push(el("div", "読み込めません: " + r.err, "m-err")); $("m-conn").replaceChildren(...kids); return; }
-  kids.push(el("div", "ID・パスワードなどの認証情報は預かりません。通知メール・CSV・手動入力・Muse経由を組み合わせて取り込みます(ADR 0006)。", "m-info"));
+  kids.push(el("div", "ID・パスワードなどの認証情報は預かりません。マネーフォワードME(Muse経由)・CSV・手動入力を組み合わせて取り込みます(ADR 0006 / 0016)。", "m-info"));
   for (const c of r.data.connections) {
     const k = card(c.label, null); const b = el("span", STATUS[c.status] || c.status, "m-badge " + c.status); k.querySelector("h2").append(b);
     k.append(el("div", c.import_method, "m-note"));
@@ -435,7 +438,10 @@ async function loadConn() {
     }
     kids.push(k);
   }
+  const srcHost = el("div"), csvHost = el("div"); kids.push(srcHost, csvHost);
   $("m-conn").replaceChildren(...kids);
+  MS.csvCard(csvHost, { mobile: true, onDone: () => { MS.fetchSources().then((d) => srcHost.replaceChildren(MS.sourcesCard(d, true))).catch(() => {}); } });
+  MS.fetchSources().then((d) => { if (tab === "conn") srcHost.replaceChildren(MS.sourcesCard(d, true)); }).catch((e) => srcHost.replaceChildren(el("div", "同期状態を読めません: " + e.message, "m-err")));
 }
 
 // ======================================================= タスク(ボード): 列切替・絞り込み・検索・状態変更・クイック追加

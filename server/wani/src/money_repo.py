@@ -12,9 +12,11 @@ DUP_WINDOW_DAYS = 3  # 別経路の同一購入とみなす購入日のずれ
 CONNECTIONS = [
     {"key": "gmail_notice", "label": "Gmail(購入・利用通知メール)", "provider": "google", "auth": "oauth",
      "import_method": "購入・利用通知メールを解析して取り込む(Google OAuthのログインボタン方式を想定。未実装)"},
+    {"key": "moneyforward", "label": "マネーフォワードME(Muse経由)", "provider": "moneyforward", "auth": "none",
+     "import_method": "MuseがMFから読んだ残高・明細を POST /api/money/ingest/moneyforward で送る(認証情報はwaniに保存しない)"},
     {"key": "csv_import", "label": "CSV取り込み", "provider": None, "auth": "none",
-     "import_method": "銀行・カードの明細CSVをファイルから取り込む"},
-    {"key": "muse_sync", "label": "Muse経由の同期", "provider": "muse", "auth": "none",
+     "import_method": "ゆうちょ・EPOS・SMBC Oliveなどの明細CSVを画面からアップロードする(予備経路)"},
+    {"key": "muse_sync", "label": "Muse経由の同期(その他)", "provider": "muse", "auth": "none",
      "import_method": "Museが取得したデータを POST /api/money/events/import・/sync/muse_sync で送る"},
     {"key": "manual", "label": "手動(スナップショット・手入力)", "provider": None, "auth": "none",
      "import_method": "残高スナップショットとイベントを画面/APIから手で入力する"},
@@ -54,7 +56,7 @@ def _get(conn, table, id_):
 
 # ---------------------------------------------------------------- accounts / snapshots
 
-def create_account(conn, actor, d: dict) -> dict:
+def create_account(conn, actor, d: dict, commit=True) -> dict:
     if d["kind"] == "card":
         pa = d.get("payment_account_id")
         if pa is not None and _get(conn, "accounts", pa)["kind"] == "card":
@@ -68,7 +70,8 @@ def create_account(conn, actor, d: dict) -> dict:
     except sqlite3.IntegrityError as e:
         raise RepoError(f"口座を作成できません: {e}", "conflict")
     audit(conn, actor, "create", "account", cur.lastrowid, {"name": d["name"], "kind": d["kind"]})
-    conn.commit()
+    if commit:
+        conn.commit()
     return _get(conn, "accounts", cur.lastrowid)
 
 
@@ -76,7 +79,7 @@ def list_accounts(conn):
     return _rows(conn.execute("SELECT * FROM accounts ORDER BY id"))
 
 
-def add_snapshot(conn, actor, account_id, as_of: date, amount: int, source="manual") -> dict:
+def add_snapshot(conn, actor, account_id, as_of: date, amount: int, source="manual", commit=True) -> dict:
     acc = _get(conn, "accounts", account_id)
     if acc["kind"] == "card":
         raise RepoError("カード口座には残高スナップショットを登録できません")
@@ -85,7 +88,8 @@ def add_snapshot(conn, actor, account_id, as_of: date, amount: int, source="manu
     # 監査ログには金額を残さない(残高を第三者に見せない/ログに残さない方針。口座IDと日付のみ)
     audit(conn, actor, "create", "balance_snapshot", cur.lastrowid,
           {"account_id": account_id, "as_of": as_of.isoformat(), "source": source})
-    conn.commit()
+    if commit:
+        conn.commit()
     return _get(conn, "balance_snapshots", cur.lastrowid)
 
 
@@ -151,7 +155,7 @@ def _validate_event(conn, d: dict) -> dict:
     return d
 
 
-def create_event(conn, actor, d: dict, source="manual", source_id=None) -> dict:
+def create_event(conn, actor, d: dict, source="manual", source_id=None, commit=True) -> dict:
     d = _validate_event(conn, d)
     ts = now_iso()
     try:
@@ -166,11 +170,13 @@ def create_event(conn, actor, d: dict, source="manual", source_id=None) -> dict:
         conn.execute("INSERT INTO event_sources(event_id, source, source_id, seen_at) VALUES (?,?,?,?)",
                      (cur.lastrowid, source, source_id or uuid.uuid4().hex, ts))
     except sqlite3.IntegrityError as e:
-        conn.rollback()
+        if commit:
+            conn.rollback()
         raise RepoError(f"イベントを作成できません(重複の可能性): {e}", "conflict")
     audit(conn, actor, "create", "money_event", cur.lastrowid,
           {"kind": d["kind"], "status": d["status"], "source": source})
-    conn.commit()
+    if commit:
+        conn.commit()
     return get_event(conn, cur.lastrowid)
 
 
@@ -290,7 +296,7 @@ def update_recurring(conn, actor, id_, patch: dict) -> dict:
 
 # ---------------------------------------------------------------- sync state / audit
 
-def record_sync(conn, actor, source: str, ok: bool, error: str | None = None) -> dict:
+def record_sync(conn, actor, source: str, ok: bool, error: str | None = None, commit=True) -> dict:
     ts = now_iso()
     if ok:
         conn.execute("INSERT INTO sync_states(source,status,last_success_at,last_attempt_at,last_error)"
@@ -302,7 +308,8 @@ def record_sync(conn, actor, source: str, ok: bool, error: str | None = None) ->
                      " ON CONFLICT(source) DO UPDATE SET status='error',last_attempt_at=excluded.last_attempt_at,"
                      "last_error=excluded.last_error", (source, "error", ts, (error or "")[:300]))
     audit(conn, actor, "sync_ok" if ok else "sync_error", "sync_state", None, {"source": source})
-    conn.commit()
+    if commit:
+        conn.commit()
     return sync_view(conn)[source]
 
 
@@ -353,7 +360,7 @@ def connections_view(conn, now: datetime | None = None, stale_hours=SYNC_STALE_H
     return out
 
 
-def update_connection(conn, actor, key: str, patch: dict) -> dict:
+def update_connection(conn, actor, key: str, patch: dict, commit=True) -> dict:
     if key not in KNOWN_SOURCES:
         raise RepoError(f"未知の接続: {key}", "not_found")
     patch = {k: v for k, v in patch.items() if k in ("status", "needs_reauth", "note")}
@@ -370,5 +377,6 @@ def update_connection(conn, actor, key: str, patch: dict) -> dict:
                  " note=excluded.note, updated_at=excluded.updated_at",
                  (key, merged["status"], merged["needs_reauth"], merged.get("note"), now_iso()))
     audit(conn, actor, "update", "connection", None, {"key": key, **{k: v for k, v in patch.items() if k != "note"}})
-    conn.commit()
+    if commit:
+        conn.commit()
     return next(c for c in connections_view(conn) if c["key"] == key)

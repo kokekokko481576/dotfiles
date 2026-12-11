@@ -1,13 +1,15 @@
 """金銭API(/api/money/*)。仕様は docs/money-requirements.md、設計判断は docs/decision-log.md。
 アプリ認証は無い(tailnet内のみ公開)ため、書き込みは X-Wani-Actor を audit_log に残す。"""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
+import csv_import
 import db
 import money
+import money_ingest
 import money_repo as repo
 
 router = APIRouter(prefix="/api/money", tags=["money"])
@@ -111,9 +113,65 @@ class ConnectionPatch(BaseModel):
     note: Optional[str] = Field(default=None, max_length=200)  # 自由メモ。パスワード等は書かない
 
 
+class SyncAccountIn(BaseModel):
+    key: str = Field(min_length=1, max_length=40)
+    reauth_required: bool = False
+    error: Optional[str] = Field(default=None, max_length=200)
+
+
 class SyncIn(BaseModel):
     ok: bool
     error: Optional[str] = None
+    needs_reauth: bool = False                       # 再認証が必要そう(失敗時)
+    accounts: list[SyncAccountIn] = []               # 口座ごとの状態(任意)
+
+
+class AcctSpec(BaseModel):
+    """取得元の口座。key は取得元側の安定した識別子(例 yucho)。口座番号など秘密値は送らない。"""
+    key: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=60)
+    kind: Literal["bank", "card", "cash", "other"]
+    closing_day: Optional[int] = Field(default=None, ge=1, le=31)         # 作成時だけ使う(既存は上書きしない)
+    payment_day: Optional[int] = Field(default=None, ge=1, le=31)
+    payment_account_key: Optional[str] = None                             # カードの引落口座(accounts内のkey)
+    reauth_required: bool = False
+    source_updated_at: Optional[datetime] = None                          # 取得元がその口座を最後に更新した時刻
+
+
+class BalanceIn(BaseModel):
+    account_key: str
+    as_of: date
+    amount: int
+
+
+class TxnIn(BaseModel):
+    account_key: str
+    date: date
+    amount: int = Field(description="支出・カード利用は負、収入・入金は正")
+    title: str = Field(default="", max_length=200)
+    type: Optional[Literal["income", "expense", "transfer", "card_payment"]] = None
+    external_id: Optional[str] = Field(default=None, max_length=120)
+    payment_date: Optional[date] = None                                   # カード利用の引き落とし日(分かる場合)
+
+
+class MfIngestIn(BaseModel):
+    accounts: list[AcctSpec] = []
+    balances: list[BalanceIn] = []
+    transactions: list[TxnIn] = Field(default_factory=list, max_length=money_ingest.MAX_TXNS)
+    create_missing: bool = True
+
+
+class CsvIn(BaseModel):
+    filename: Optional[str] = Field(default=None, max_length=200)
+    content_b64: str
+    profile: Optional[str] = None
+    account_id: Optional[int] = None
+    new_account: Optional[dict] = None
+    encoding: Optional[Literal["utf-8-sig", "cp932"]] = None
+    delimiter: Optional[Literal[",", "\t", ";"]] = None
+    header_row: Optional[int] = Field(default=None, ge=-1, le=50)
+    mapping: Optional[dict] = None
+    invert_sign: Optional[bool] = None
 
 
 # ---- 口座・残高
@@ -220,9 +278,49 @@ def sync(conn=Depends(get_conn)):
 
 @router.post("/sync/{source}")
 def post_sync(source: str, body: SyncIn, conn=Depends(get_conn), who: str = Depends(actor)):
-    return repo.record_sync(conn, who, source, body.ok, body.error)
+    if body.ok:
+        return repo.record_sync(conn, who, source, True, body.error)
+    # 失敗: 最終成功時刻は変えない(古いデータを最新として扱わない)。再認証が必要そうなら接続に反映
+    return money_ingest.record_failure(conn, who, source, body.error, body.needs_reauth,
+                                       [a.model_dump() for a in body.accounts])
 
 
 @router.get("/audit")
 def audit(limit: int = Query(100, ge=1, le=500), conn=Depends(get_conn)):
     return {"audit": repo.list_audit(conn, limit)}
+
+
+# ---- 口座連携: マネーフォワードME同期の受け口(Museが送る)・口座別の同期状態・CSV取り込み(ADR 0016)
+@router.post("/ingest/moneyforward")
+def ingest_moneyforward(body: MfIngestIn, dry_run: bool = False, conn=Depends(get_conn), who: str = Depends(actor)):
+    """残高・明細を冪等に取り込む。dry_run=true なら件数だけ返して保存しない。形式は docs/money-sync.md。"""
+    return _call(money_ingest.ingest_moneyforward, conn, who, body.model_dump(mode="python"), dry_run)
+
+
+@router.get("/sources")
+def sources(conn=Depends(get_conn)):
+    return money_ingest.sources_view(conn)
+
+
+@router.get("/csv/profiles")
+def csv_profiles():
+    return {"profiles": csv_import.public_profiles(), "max_bytes": csv_import.MAX_BYTES}
+
+
+def _csv(conn, who, body: CsvIn, commit: bool):
+    try:
+        return csv_import.run(conn, who, body.model_dump(), commit)
+    except csv_import.CsvError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except repo.RepoError as e:
+        raise HTTPException(status_code={"not_found": 404, "conflict": 409}.get(e.code, 400), detail=str(e))
+
+
+@router.post("/csv/preview")
+def csv_preview(body: CsvIn, conn=Depends(get_conn), who: str = Depends(actor)):
+    return _csv(conn, who, body, False)
+
+
+@router.post("/csv/import")
+def csv_do_import(body: CsvIn, conn=Depends(get_conn), who: str = Depends(actor)):
+    return _csv(conn, who, body, True)

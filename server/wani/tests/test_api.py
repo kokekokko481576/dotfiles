@@ -86,7 +86,7 @@ def test_account_default_safety_and_connections_api(client):
     a = client.post("/api/money/accounts", json={"name": "A", "kind": "bank"}).json()
     assert a["safety_level"] == 0
     conns = client.get("/api/money/connections").json()["connections"]
-    assert [c["key"] for c in conns] == ["gmail_notice", "csv_import", "muse_sync", "manual"]
+    assert [c["key"] for c in conns] == ["gmail_notice", "moneyforward", "csv_import", "muse_sync", "manual"]
     assert all(set(c) >= {"status", "last_sync_at", "needs_reauth", "import_method", "login_available"} for c in conns)
     r = client.patch("/api/money/connections/gmail_notice", json={"status": "connected"})
     assert r.status_code == 200 and r.json()["status"] == "connected"

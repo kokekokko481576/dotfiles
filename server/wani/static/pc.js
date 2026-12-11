@@ -288,7 +288,8 @@ async function loadMoney() {
     const keep = sel.options[0] && sel.options[0].value === "" ? [sel.options[0]] : [];
     sel.replaceChildren(...keep, ...accounts.map((a) => { const o = el("option", `${a.name}(${a.kind})`); o.value = a.id; return o; }));
   }
-  const [cons, f, conns] = await Promise.all([api("api/money/conservative"), api("api/money/forecast?" + opts()), api("api/money/connections")]);
+  const [cons, f, conns, src] = await Promise.all([api("api/money/conservative"), api("api/money/forecast?" + opts()), api("api/money/connections"), api("api/money/sources").catch(() => null)]);
+  { const t = W2.attentionText(src), bs = W2.basisLine(src); $("fresh-banner").hidden = !t; $("fresh-banner").textContent = t; $("fresh-basis").hidden = !bs; $("fresh-basis").textContent = bs; }
   fc = f; hoverIdx = null;
   setMoney($("m-cons"), cons.conservative_total);
   $("m-actual").textContent = "実残高 " + yen(cons.actual_total) + (cons.warnings.length ? " ⚠ " + cons.warnings[0] : "");
@@ -415,8 +416,12 @@ let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTime
 
 // ---------------- 接続(状態の確認。認証情報は扱わない)
 const STATUS_LABEL = { not_configured: "未設定", connected: "接続済み", needs_reauth: "再認証が必要", error: "エラー", disabled: "無効" };
+const W2 = window.WaniMoneySync;
+let csvMounted = false;
 async function loadConnections() {
   const { connections } = await api("api/money/connections");
+  api("api/money/sources").then((d) => $("conn-sources").replaceChildren(W2.sourcesCard(d, false))).catch((e) => $("conn-sources").replaceChildren(el("div", "同期状態を読めません: " + e.message, "banner err")));
+  if (!csvMounted) { csvMounted = true; W2.csvCard($("conn-csv"), { mobile: false, onDone: () => { loadConnections(); } }); }
   fill($("conn-table").tBodies[0], connections.map((c) => {
     const tr = el("tr");
     const name = el("td", c.label); if (c.note) name.append(el("div", c.note, "muted"));

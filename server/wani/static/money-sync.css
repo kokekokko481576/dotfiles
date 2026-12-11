@@ -1,0 +1,30 @@
+/* 口座連携UI(PC・スマホ共通、白ベース)。ADR 0016 / 0015。変数は pc.css(--card/--fg/--muted)と style.css(--panel/--ink/--sub)の両対応 */
+.ms-box { --ms-bg: var(--card, var(--panel, #fff)); --ms-fg: var(--fg, var(--ink, #1f2933)); --ms-mut: var(--muted, var(--sub, #5b6772)); --ms-line: var(--line, #dde1e6); --ms-red: var(--red, var(--m-red, #c0392b)); --ms-amber: var(--amber, var(--m-amber, #9a6200)); --ms-green: var(--green, #278043);
+  margin-top: 14px; padding: 12px 14px; border: 1px solid var(--ms-line); border-radius: 10px; background: var(--ms-bg); color: var(--ms-fg); box-shadow: var(--shadow, none); font-size: 13px; line-height: 1.55; min-width: 0; }
+.ms-box h3 { margin: 0 0 6px; font-size: 14px; }
+.ms-note, .ms-line { color: var(--ms-mut); font-size: 12.5px; margin: 3px 0; overflow-wrap: anywhere; }
+.ms-line.bad { color: var(--ms-red); }
+.ms-sub { font-weight: 700; margin: 10px 0 3px; }
+.ms-alert { background: #fdeaea; color: #a32a1f; border: 1px solid #f0b6b0; border-radius: 8px; padding: 6px 10px; margin: 6px 0; overflow-wrap: anywhere; }
+.ms-ok { background: #e8f5ec; color: #1a6e35; border: 1px solid #a9d8b8; border-radius: 8px; padding: 6px 10px; margin: 8px 0; font-weight: 600; }
+.ms-acct { border-top: 1px solid var(--ms-line); padding: 7px 0; }
+.ms-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ms-tag { font-size: 11px; padding: 0 7px; border: 1px solid var(--ms-line); border-radius: 999px; color: var(--ms-mut); }
+.ms-tag.bad { color: #fff; background: var(--ms-red); border-color: var(--ms-red); font-weight: 700; }
+.ms-tag.warn { color: var(--ms-amber); border-color: var(--ms-amber); font-weight: 600; }
+.ms-form { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0; align-items: flex-end; }
+.ms-field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ms-mut); min-width: 0; }
+.ms-field select, .ms-field input:not([type=file]) { font-size: 13px; padding: 4px 6px; border: 1px solid var(--ms-line); border-radius: 6px; background: #fff; color: var(--ms-fg); max-width: 100%; }
+.ms-check { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--ms-fg); }
+.ms-scroll { overflow-x: auto; border: 1px solid var(--ms-line); border-radius: 6px; max-width: 100%; }
+.ms-table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.ms-table td { border: 1px solid var(--ms-line); padding: 2px 8px; }
+.ms-btn { margin-top: 10px; padding: 7px 16px; border: 1px solid var(--ms-green); background: var(--ms-green); color: #fff; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; }
+.ms-btn:disabled { opacity: .45; cursor: not-allowed; }
+/* スマホ: 縦積み・44px以上のタッチターゲット */
+.ms-mobile .ms-form { flex-direction: column; align-items: stretch; }
+.ms-mobile .ms-field select, .ms-mobile .ms-field input:not([type=file]) { min-height: 44px; font-size: 16px; width: 100%; }
+.ms-mobile .ms-field input[type=file] { min-height: 44px; font-size: 14px; width: 100%; }
+.ms-mobile .ms-check { min-height: 44px; }
+.ms-mobile .ms-check input { width: 22px; height: 22px; }
+.ms-mobile .ms-btn { width: 100%; min-height: 48px; }

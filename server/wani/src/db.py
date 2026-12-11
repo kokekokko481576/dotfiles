@@ -129,7 +129,39 @@ CREATE TABLE connections (
 );
 """
 
-MIGRATIONS = [(1, _V1), (2, _V2)]
+_V3 = """
+-- 外部ソース(マネーフォワードME等)の口座キーとwaniの口座の対応、口座ごとの同期状態。
+-- 認証情報は持たない(キーは「yucho」のような任意の識別子)。
+CREATE TABLE account_links (
+  source TEXT NOT NULL,
+  ext_key TEXT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id),
+  status TEXT NOT NULL DEFAULT 'never' CHECK (status IN ('never','ok','error','reauth')),
+  last_success_at TEXT,                         -- wani がこの口座のデータを受け取れた時刻
+  last_attempt_at TEXT,
+  source_updated_at TEXT,                       -- 取得元(MF側)がその口座を最後に更新した時刻
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (source, ext_key)
+);
+
+-- 取り込んだが残高に影響させない明細(カード引落・口座間振替・カード返金)。
+-- 再取り込みで再び判定しないための冪等キーと、「除外した件数」を見せるために残す
+CREATE TABLE ignored_txns (
+  id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id),
+  txn_date TEXT NOT NULL,
+  amount INTEGER NOT NULL,                      -- 符号つき(支出は負)
+  title TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('card_payment','transfer','refund')),
+  created_at TEXT NOT NULL,
+  UNIQUE (source, source_id)
+);
+"""
+
+MIGRATIONS = [(1, _V1), (2, _V2), (3, _V3)]
 
 _lock = threading.Lock()
 _migrated: set[str] = set()
