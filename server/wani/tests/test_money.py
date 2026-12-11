@@ -250,7 +250,7 @@ def test_migration_idempotent_and_db_path_env(tmp_path, monkeypatch):
     import db
     monkeypatch.setenv("WANI_DB_PATH", str(tmp_path / "sub" / "x.db"))
     c = db.connect()
-    assert db.migrate(c) == 3 and db.migrate(c) == 3  # 再実行しても壊れない
+    assert db.migrate(c) == 4 and db.migrate(c) == 4  # 再実行しても壊れない
     assert (tmp_path / "sub" / "x.db").exists()
     c.close()
 

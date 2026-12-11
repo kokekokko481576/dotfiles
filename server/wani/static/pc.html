@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ワニ博士 PC</title>
-<link rel="stylesheet" href="pc.css?v=12">
+<link rel="stylesheet" href="pc.css?v=13">
 <link rel="stylesheet" href="task-detail.css?v=2">
 <link rel="stylesheet" href="money-sync.css?v=1">
 </head>
@@ -124,14 +124,19 @@
           <select name="card_account_id" class="acct-select"><option value="">カード(カード購入のみ)</option></select>
           <label>確定日 <input name="committed_at" type="date"></label><label>入出金日 <input name="cashflow_at" type="date"></label>
           <button>登録</button></form>
-        <form id="f-recurring"><b>定期イベント</b> <span class="muted">(金額が固定のものだけ。変動するものは計画支出で)</span>
-          <input name="title" placeholder="例: 家賃" required>
-          <select name="kind"><option value="expense">支出</option><option value="income">収入</option></select>
-          <input name="amount" type="number" min="1" placeholder="固定額(円)" required>
-          <select name="account_id" class="acct-select" required></select>
-          <input name="day_of_month" type="number" min="1" max="31" placeholder="毎月何日" required>
-          <label>開始 <input name="start_date" type="date" required></label>
-          <button>追加</button></form>
+        <form id="f-recurring" class="rec-form"><b id="rec-title">定期イベント</b> <span class="muted">(金額が固定のものだけ。変動するものは計画支出で)</span>
+          <div id="rec-empty" class="banner" hidden>登録済みの銀行口座・カードがありません。先に上の「口座」フォームで口座(カードは締め日・引落日・引落口座も)を登録してください。
+            <button type="button" id="rec-goto-account" class="btn">口座フォームへ</button></div>
+          <label>内容 <input name="title" placeholder="例: 家賃・サブスク" required></label>
+          <label>種別 <select name="kind" id="rec-kind"><option value="expense">支出</option><option value="income">収入</option></select></label>
+          <label>固定額(円) <input name="amount" type="number" min="1" inputmode="numeric" placeholder="例: 52000" required></label>
+          <label>支払い元(銀行・カード) <select name="account_id" id="rec-pay" required></select></label>
+          <label>毎月(日) <input name="day_of_month" type="number" min="1" max="31" inputmode="numeric" placeholder="1〜31" required></label>
+          <label>開始日 <input name="start_date" type="date" required></label>
+          <label>終了日(任意) <input name="end_date" type="date"></label>
+          <button id="rec-submit">追加</button><button type="button" id="rec-cancel" class="btn" hidden>編集をやめる</button>
+          <div id="rec-hint" class="muted rec-hint"></div></form>
+        <div id="rec-list"></div>
         <p id="form-msg" class="muted"></p>
       </details>
     </div>
@@ -205,6 +210,6 @@
 <script src="md.js?v=1"></script>
 <script src="money-sync.js?v=1"></script>
 <script src="task-detail.js?v=2"></script>
-<script src="pc.js?v=13"></script>
+<script src="pc.js?v=14"></script>
 </body>
 </html>

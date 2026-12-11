@@ -161,7 +161,13 @@ CREATE TABLE ignored_txns (
 );
 """
 
-MIGRATIONS = [(1, _V1), (2, _V2), (3, _V3)]
+_V4 = """
+-- 定期イベントの支払い元にカードを選べるようにする。card_account_id があれば、発生日=カード利用日として
+-- カードの締め日・引落日から引き落とし日を計算し、account_id(=カードの引落口座)から出す
+ALTER TABLE recurring_events ADD COLUMN card_account_id INTEGER REFERENCES accounts(id);
+"""
+
+MIGRATIONS = [(1, _V1), (2, _V2), (3, _V3), (4, _V4)]
 
 _lock = threading.Lock()
 _migrated: set[str] = set()

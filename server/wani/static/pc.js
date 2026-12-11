@@ -286,7 +286,7 @@ async function loadMoney() {
   $("money-empty").hidden = accounts.length > 0;
   for (const sel of document.querySelectorAll(".acct-select")) {
     const keep = sel.options[0] && sel.options[0].value === "" ? [sel.options[0]] : [];
-    sel.replaceChildren(...keep, ...accounts.map((a) => { const o = el("option", `${a.name}(${a.kind})`); o.value = a.id; return o; }));
+    sel.replaceChildren(...keep, ...accounts.map((a) => { const o = el("option", payLabel(a)); o.value = a.id; return o; }));
   }
   const [cons, f, conns, src] = await Promise.all([api("api/money/conservative"), api("api/money/forecast?" + opts()), api("api/money/connections"), api("api/money/sources").catch(() => null)]);
   { const t = W2.attentionText(src), bs = W2.basisLine(src); $("fresh-banner").hidden = !t; $("fresh-banner").textContent = t; $("fresh-basis").hidden = !bs; $("fresh-basis").textContent = bs; }
@@ -302,6 +302,7 @@ async function loadMoney() {
   if (+slider.value > +slider.max) slider.value = slider.max;
   $("c-date").min = f.start; $("c-date").max = f.end;
   renderBanner(conns.connections);
+  await loadRecurring();
   renderSelected();
   renderEvents();
   const w = [];
@@ -440,6 +441,76 @@ async function loadConnections() {
   }));
 }
 
+// ---------------- 定期イベント(支払い元は登録済みの銀行口座・カードから選ぶ。ADR 0017)
+const KIND_JA = { bank: "銀行", card: "カード", cash: "現金", other: "その他" };
+const payLabel = (a) => `${a.name}(${KIND_JA[a.kind] || a.kind})`;
+let recList = [], recEditId = null;
+function fillPaySelect(selected) {
+  const kind = $("rec-kind").value, sel = $("rec-pay"), act = accounts.filter((a) => a.active !== 0);
+  const group = (label, xs) => { const g = document.createElement("optgroup"); g.label = label; for (const a of xs) {
+    const bad = a.kind === "card" && (kind !== "expense" || !(a.closing_day && a.payment_day && a.payment_account_id));
+    const o = el("option", payLabel(a) + (a.kind === "card" && !(a.closing_day && a.payment_day && a.payment_account_id) ? " — 締め日/引落口座が未設定" : a.kind === "card" && kind !== "expense" ? " — 支出のみ" : ""));
+    o.value = a.id; o.disabled = bad; g.append(o); } return g; };
+  const nonCard = act.filter((a) => a.kind !== "card"), cards = act.filter((a) => a.kind === "card");
+  const ph = el("option", "支払い元を選んでください"); ph.value = ""; ph.disabled = true;
+  sel.replaceChildren(ph, ...(nonCard.length ? [group("銀行・現金など", nonCard)] : []), ...(cards.length ? [group("クレジットカード", cards)] : []));
+  const want = String(selected == null ? sel.value : selected);
+  sel.value = [...sel.options].some((o) => o.value === want && !o.disabled) ? want : "";
+  const empty = !act.length; $("rec-empty").hidden = !empty; $("rec-submit").disabled = empty; sel.disabled = empty;
+  recHint();
+}
+function recHint() {
+  const a = accounts.find((x) => String(x.id) === $("rec-pay").value), h = $("rec-hint");
+  if (!a) { h.textContent = ""; return; }
+  if (a.kind === "card") { const pa = accounts.find((x) => x.id === a.payment_account_id); h.textContent = `カード払い: 毎月の日付を利用日として、締め日${a.closing_day}日・引落日${a.payment_day}日から引き落とし日を計算し、${pa ? pa.name : "引落口座"}から出ます。`; }
+  else h.textContent = `${a.name}から、毎月の指定日に出ます(月末を超える日は月末)。`;
+}
+async function loadRecurring() {
+  recList = (await api("api/money/recurring")).recurring;
+  fillPaySelect();
+  const byId = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  const rows = recList.map((r) => {
+    const src = byId[r.card_account_id || r.account_id], tr = el("tr", null, r.active ? "" : "off");
+    const act = el("td"), e = el("button", "編集", "btn rec-edit"), t = el("button", r.active ? "停止" : "再開", "btn"); e.type = t.type = "button";
+    e.addEventListener("click", () => startRecEdit(r));
+    t.addEventListener("click", async () => { try { await recPatch(r.id, { active: !r.active }); await loadMoney(); } catch (err) { $("form-msg").textContent = "失敗: " + err.message; } });
+    act.append(e, t);
+    tr.append(el("td", r.title), el("td", r.kind === "income" ? "収入" : "支出"), el("td", yen(r.amount), "r"), el("td", src ? payLabel(src) : "—", "pay"), el("td", `毎月${r.day_of_month}日`), act);
+    return tr;
+  });
+  const host = $("rec-list");
+  if (!rows.length) { host.replaceChildren(el("div", "登録済みの定期イベントはありません。", "muted")); return; }
+  const tbl = el("table"), th = el("tr"); for (const h of ["内容", "種別", "金額", "支払い元", "日", ""]) th.append(el("th", h)); tbl.append(el("thead")); tbl.tHead.append(th);
+  const tb = el("tbody"); tb.append(...rows); tbl.append(tb); host.replaceChildren(el("h3", "登録済みの定期イベント"), tbl);
+}
+function recPatch(id, body) { return api("api/money/recurring/" + id, { method: "PATCH", headers: { "Content-Type": "application/json", "X-Wani-Actor": "pc-ui" }, body: JSON.stringify(body) }); }
+function startRecEdit(r) {
+  const f = $("f-recurring"); recEditId = r.id; f.classList.add("editing"); document.querySelector("details.forms").open = true;
+  f.elements.title.value = r.title; $("rec-kind").value = r.kind; f.elements.amount.value = r.amount; f.elements.day_of_month.value = r.day_of_month;
+  f.elements.start_date.value = r.start_date; f.elements.end_date.value = r.end_date || "";
+  fillPaySelect(r.card_account_id || r.account_id);  // 現在の支払い元を選択済みにする
+  $("rec-kind").disabled = true; $("rec-title").textContent = `定期イベントを編集(#${r.id})`; $("rec-submit").textContent = "更新"; $("rec-cancel").hidden = false; f.scrollIntoView({ block: "center" });
+}
+function endRecEdit() { recEditId = null; const f = $("f-recurring"); f.reset(); f.classList.remove("editing"); $("rec-kind").disabled = false; $("rec-title").textContent = "定期イベント"; $("rec-submit").textContent = "追加"; $("rec-cancel").hidden = true; f.elements.start_date.value = todayISO(); fillPaySelect(""); }
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+$("rec-kind").addEventListener("change", () => fillPaySelect());
+$("rec-pay").addEventListener("change", recHint);
+$("rec-cancel").addEventListener("click", endRecEdit);
+$("rec-goto-account").addEventListener("click", () => { const f = $("f-account"); f.scrollIntoView({ block: "center" }); f.elements.name.focus(); });
+$("f-recurring").elements.start_date.value = todayISO();
+$("f-recurring").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const f = ev.target, a = accounts.find((x) => String(x.id) === $("rec-pay").value);
+  if (!a) { $("form-msg").textContent = "支払い元を選んでください"; return; }
+  const body = { title: f.elements.title.value.trim(), kind: $("rec-kind").value, amount: +f.elements.amount.value, day_of_month: +f.elements.day_of_month.value, start_date: f.elements.start_date.value, cost_class: "fixed" };
+  if (f.elements.end_date.value) body.end_date = f.elements.end_date.value;
+  if (a.kind === "card") body.card_account_id = a.id; else body.account_id = a.id;
+  try {
+    if (recEditId != null) { const { cost_class, ...patch } = body; if (!patch.end_date) patch.end_date = null; if (a.kind !== "card") patch.card_account_id = null; await recPatch(recEditId, patch); $("form-msg").textContent = "更新しました"; endRecEdit(); }
+    else { await api("api/money/recurring", { method: "POST", headers: { "Content-Type": "application/json", "X-Wani-Actor": "pc-ui" }, body: JSON.stringify(body) }); $("form-msg").textContent = "登録しました"; endRecEdit(); }
+    await loadMoney();
+  } catch (e) { $("form-msg").textContent = "失敗: " + e.message; }
+});
+
 // ---------------- 登録フォーム(最小)
 function formData(form) {
   const o = {};
@@ -449,7 +520,7 @@ function formData(form) {
   return o;
 }
 const ENDPOINT = { "f-account": "accounts", "f-snapshot": "snapshots", "f-event": "events", "f-recurring": "recurring" };
-for (const form of document.querySelectorAll(".forms form")) {
+for (const form of document.querySelectorAll(".forms form:not(#f-recurring)")) {
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     try {

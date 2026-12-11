@@ -197,17 +197,27 @@ def forecast(accounts, snapshots, events, recurring, start: date, end: date,
         done = replaced_periods(events)
         known = [b["as_of"] for b in base.values() if b["as_of"]]
         lo = (min(known) + timedelta(days=1)) if known else start
+        by_id = {a["id"]: a for a in accounts}
         for rec in recurring:
             if rec["kind"] == "income" and not o.include_income:
                 continue
-            for period, d in recurring_occurrences(rec, min(lo, start), end):
+            card = by_id.get(rec.get("card_account_id")) if rec.get("card_account_id") else None
+            usable = bool(card and card.get("closing_day") and card.get("payment_day"))
+            # カード払いは発生日=利用日。引き落とし日が範囲に入るよう、利用日は約2か月前から数える
+            rng_lo = min(lo, start) - (timedelta(days=62) if usable else timedelta(0))
+            for period, d in recurring_occurrences(rec, rng_lo, end):
                 if (rec["id"], period) in done:
                     continue
                 sign = -1 if rec["kind"] == "expense" else +1
-                items.append((d, [(rec["account_id"], sign * rec["amount"])], {
+                acct, cf = rec["account_id"], d
+                if usable:
+                    cf = card_cashflow_date(card["closing_day"], card["payment_day"], d, card.get("payment_month_offset", 1))
+                    acct = card.get("payment_account_id") or acct
+                items.append((cf, [(acct, sign * rec["amount"])], {
                     "source": "recurring", "recurring_id": rec["id"], "period": period,
                     "title": rec["title"], "kind": rec["kind"], "status": "forecast",
-                    "estimated": bool(rec.get("amount_is_estimate"))}))
+                    "estimated": bool(rec.get("amount_is_estimate")),
+                    **({"card_account_id": card["id"], "used_on": d.isoformat()} if usable else {})}))
 
     deltas: dict[date, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     shown = []

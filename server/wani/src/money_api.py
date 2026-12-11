@@ -91,7 +91,8 @@ class RecurringIn(BaseModel):
     cost_class: Literal["fixed", "semi_fixed", "variable"] = "fixed"
     amount: int = Field(gt=0)
     amount_is_estimate: bool = False
-    account_id: int
+    account_id: Optional[int] = None       # 支払い元(銀行口座など)。カードを選んだ場合も account_id か card_account_id にそのIDを入れる
+    card_account_id: Optional[int] = None  # カード払い: 発生日=利用日。カードの締め日・引落日で引き落とし日を計算する
     day_of_month: int = Field(ge=1, le=31)
     start_date: date
     end_date: Optional[date] = None
@@ -102,8 +103,11 @@ class RecurringPatch(BaseModel):
     amount: Optional[int] = Field(default=None, gt=0)
     amount_is_estimate: Optional[bool] = None  # True は拒否(固定額のみ)
     day_of_month: Optional[int] = Field(default=None, ge=1, le=31)
+    start_date: Optional[date] = None
     end_date: Optional[date] = None
     active: Optional[bool] = None
+    account_id: Optional[int] = None       # 支払い元の変更(カードもIDで指定可)
+    card_account_id: Optional[int] = None
 
 
 class ConnectionPatch(BaseModel):

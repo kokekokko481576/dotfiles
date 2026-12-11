@@ -150,8 +150,9 @@ def _validate_event(conn, d: dict) -> dict:
         rec = _get(conn, "recurring_events", d["recurring_id"])
         if rec["kind"] != k:
             raise RepoError("定期イベントとkindが一致しません")
-        if not d.get("recurring_period"):
-            d["recurring_period"] = str(d["cashflow_at"])[:7]
+        if not d.get("recurring_period"):  # カード払いは利用月(定期イベントの回=利用日の月)、それ以外は入出金月
+            d["recurring_period"] = str(d["committed_at"] if d.get("card_account_id") and d.get("committed_at")
+                                        else d["cashflow_at"])[:7]
     return d
 
 
@@ -259,17 +260,36 @@ def import_event(conn, actor, source: str, source_id: str, d: dict, window_days=
 
 # ---------------------------------------------------------------- recurring
 
+def resolve_pay_source(conn, kind: str, account_id, card_account_id) -> tuple[int, int | None]:
+    """定期イベントの支払い元 → (残高が動く口座ID, カードID|None)。
+    カード(card_account_id、または account_id がカード口座)ならカードの引落口座から出る。表記ゆれ防止のため必ずIDで受ける。"""
+    if not card_account_id and account_id and _get(conn, "accounts", account_id)["kind"] == "card":
+        card_account_id, account_id = account_id, None
+    if card_account_id:
+        card = _get(conn, "accounts", card_account_id)
+        if card["kind"] != "card":
+            raise RepoError("card_account_id はカード口座を指定してください")
+        if kind != "expense":
+            raise RepoError("カードを支払い元にできるのは支出だけです")
+        if not (card["closing_day"] and card["payment_day"] and card["payment_account_id"]):
+            raise RepoError(f"カード「{card['name']}」の締め日・引落日・引落口座が未設定です。先に口座登録で設定してください")
+        return card["payment_account_id"], card["id"]
+    if not account_id:
+        raise RepoError("支払い元(口座またはカード)を選んでください")
+    _get(conn, "accounts", account_id)
+    return account_id, None
+
+
 def create_recurring(conn, actor, d: dict) -> dict:
     if d["cost_class"] != "fixed" or d.get("amount_is_estimate"):
         raise RepoError("定期イベントにできるのは金額が固定のもの(家賃など)だけです。金額が変動するもの・食費などの"
                         "変動費は定期イベントにせず、必要なら計画支出として個別に登録してください")
-    if _get(conn, "accounts", d["account_id"])["kind"] == "card":
-        raise RepoError("account_id にカードは指定できません")
+    acct, card = resolve_pay_source(conn, d["kind"], d.get("account_id"), d.get("card_account_id"))
     cur = conn.execute(
-        "INSERT INTO recurring_events(title,kind,cost_class,amount,amount_is_estimate,account_id,day_of_month,"
-        "start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO recurring_events(title,kind,cost_class,amount,amount_is_estimate,account_id,card_account_id,"
+        "day_of_month,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (d["title"], d["kind"], d["cost_class"], d["amount"], int(d.get("amount_is_estimate", 0)),
-         d["account_id"], d["day_of_month"], _s(d["start_date"]), _s(d.get("end_date")), now_iso()))
+         acct, card, d["day_of_month"], _s(d["start_date"]), _s(d.get("end_date")), now_iso()))
     audit(conn, actor, "create", "recurring_event", cur.lastrowid, {"title": d["title"], "kind": d["kind"]})
     conn.commit()
     return _get(conn, "recurring_events", cur.lastrowid)
@@ -280,15 +300,18 @@ def list_recurring(conn):
 
 
 def update_recurring(conn, actor, id_, patch: dict) -> dict:
-    _get(conn, "recurring_events", id_)
+    cur_rec = _get(conn, "recurring_events", id_)
     if patch.get("amount_is_estimate"):
         raise RepoError("見込み値の定期イベントは登録できません(固定額のみ)")
     allowed = {k: v for k, v in patch.items()
-               if k in ("title", "amount", "day_of_month", "end_date", "active")}
+               if k in ("title", "amount", "day_of_month", "end_date", "start_date", "active")}
+    if "account_id" in patch or "card_account_id" in patch:  # 支払い元の変更(IDで指定。両方空は不可)
+        acct, card = resolve_pay_source(conn, cur_rec["kind"], patch.get("account_id"), patch.get("card_account_id"))
+        allowed["account_id"], allowed["card_account_id"] = acct, card
     if not allowed:
         raise RepoError("更新する項目がありません")
     conn.execute("UPDATE recurring_events SET " + ",".join(f"{k}=?" for k in allowed) + " WHERE id=?",
-                 [*(_s(v) if k == "end_date" else v for k, v in allowed.items()), id_])
+                 [*(_s(v) if k in ("end_date", "start_date") else v for k, v in allowed.items()), id_])
     audit(conn, actor, "update", "recurring_event", id_, {k: v for k, v in allowed.items() if k != "amount"})
     conn.commit()
     return _get(conn, "recurring_events", id_)
