@@ -52,7 +52,10 @@ function renderSummary() {
 
 // ---------------- タスク(ボード): 状態変更・クイック追加・今日の目安。共通ロジックは task-board.js
 const W = window.WaniTasks;
-const TB = { state: null, cap: null, cat: "all", q: "", attention: false, sel: null, gh: null };
+const TB = { state: null, cap: null, exclude: [], q: "", attention: false, sel: null, gh: null };
+{ const f = W.loadFilter(W.defaultStorage()); TB.exclude = f.exclude; TB.q = f.q; } // 端末ごとに保存した絞り込み(無ければ「バイト以外」)
+const saveFilter = () => W.saveFilter(W.defaultStorage(), { exclude: TB.exclude, q: TB.q });
+const fScope = () => ({ exclude: TB.exclude, query: TB.q });
 const NOW = () => new Date();
 async function post(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -89,21 +92,30 @@ function renderTasks() {
   summary.tasks = { open: open.length, doing: open.filter((t) => ["in progress", "review"].includes(W.norm(t.status))).length };
   renderSummary(); renderCap();
   // 要対応のカウンタ
-  const ac = W.attentionCounts(W.scope(items, { category: TB.cat, query: TB.q })), at = $("tb-attn");
+  const ac = W.attentionCounts(W.scope(items, fScope())), at = $("tb-attn");
   const badge = (n, label, cls) => { const b = el("button", null, "attn " + cls + (n ? "" : " zero")); b.type = "button"; b.append(el("b", String(n)), " " + label); b.addEventListener("click", () => { TB.attention = !TB.attention; renderTasks(); }); return b; };
   at.replaceChildren(badge(ac.overdue, "期限切れ", "bad"), badge(ac.dueSoon, "期限間近", "warn"), badge(ac.staleReview, "Review放置", "warn"));
   at.classList.toggle("on", TB.attention);
-  // カテゴリ絞り込み
-  const cats = $("tb-cats"), mk = (val, label) => { const b = el("button", label, "chipbtn" + (TB.cat === val ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", TB.cat === val); if (val !== "all" && val !== "none") b.style.setProperty("--h", W.catHue(val)); b.addEventListener("click", () => { TB.cat = val; renderTasks(); }); return b; };
-  cats.replaceChildren(mk("all", "すべて"), ...TB.state.categories.map((c) => mk(c, c)), mk("none", "未分類"));
+  // カテゴリ絞り込み: プリセット + チェックボックス(チェック=表示)
+  const cats = $("tb-cats"), keys = TB.state.categories.concat([W.NONE]);
+  const apply = (ex) => { TB.exclude = ex; saveFilter(); renderTasks(); };
+  const pre = el("span", null, "tb-presets");
+  for (const p of W.presets(TB.state.categories)) { const on = W.describeFilter(TB.exclude, TB.state.categories) === p.label; const b = el("button", p.label, "chipbtn" + (on ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", on); b.addEventListener("click", () => apply(p.exclude)); pre.append(b); }
+  const boxes = el("span", null, "tb-checks"); boxes.setAttribute("role", "group"); boxes.setAttribute("aria-label", "表示するカテゴリ");
+  for (const k of keys) {
+    const lab = el("label", null, "catcheck"), cb = Object.assign(el("input"), { type: "checkbox", checked: !TB.exclude.includes(k) }); cb.addEventListener("change", () => apply(W.toggleCategory(TB.exclude, k)));
+    if (k !== W.NONE) lab.style.setProperty("--h", W.catHue(k)); lab.append(cb, el("span", k === W.NONE ? "未分類" : k)); boxes.append(lab);
+  }
+  cats.replaceChildren(pre, boxes);
   // ボード
-  const shown = W.filterTasks(items, { category: TB.cat, query: TB.q, attention: TB.attention });
+  const shown = W.filterTasks(items, { exclude: TB.exclude, query: TB.q, attention: TB.attention });
   const keep = {}; for (const c of document.querySelectorAll("#tb-board .col-body")) keep[c.dataset.status] = c.scrollTop;
   const wip = W.wipSummary(items, TB.state.rules, TB.state.categories);
   const board = $("tb-board");
   board.replaceChildren(...W.columns(shown, TB.state.statuses).map((col) => colEl(col, items, wip)));
   for (const c of board.querySelectorAll(".col-body")) if (keep[c.dataset.status]) c.scrollTop = keep[c.dataset.status];
-  $("tb-foot").textContent = `全${items.length}件 / 表示${shown.length}件 ・ 更新 ${new Date(TB.state.now).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}`;
+  const hiddenN = items.filter((t) => !W.categoryVisible(t, TB.exclude)).length;
+  $("tb-foot").textContent = `全${items.length}件 / 表示${shown.length}件` + (hiddenN ? `(カテゴリで非表示 ${hiddenN}件)` : "") + ` ・ 更新 ${new Date(TB.state.now).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 function colEl(col, all, wip) {
@@ -116,7 +128,7 @@ function colEl(col, all, wip) {
     head.append(w);
   }
   const body = el("div", null, "col-body"); body.dataset.status = col.status;
-  if (!col.items.length) body.append(el("div", TB.q || TB.cat !== "all" || TB.attention ? "該当なし" : "なし", "empty"));
+  if (!col.items.length) body.append(el("div", W.isFiltered({ exclude: TB.exclude, query: TB.q, attention: TB.attention }) ? "該当なし" : "なし", "empty"));
   for (const t of col.items) body.append(cardEl(t));
   box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("over"); });
   box.addEventListener("dragleave", (e) => { if (!box.contains(e.relatedTarget)) box.classList.remove("over"); });
@@ -207,7 +219,7 @@ async function confirmWip(t, w) {
 // クイック追加: タイトル・カテゴリ・初期列・期限だけ
 async function quickAdd() {
   const title = Object.assign(el("input"), { type: "text", maxLength: 200, placeholder: "例: モータドライバの発注", autocomplete: "off" }); title.required = false;
-  const cat = selectOf([["", "未分類"], ...TB.state.categories.map((c) => [c, c])], TB.cat !== "all" && TB.cat !== "none" ? TB.cat : "");
+  const cat = selectOf([["", "未分類"], ...TB.state.categories.map((c) => [c, c])], W.singleCategory(TB.exclude, TB.state.categories) || "");
   const col = selectOf(TB.state.statuses.filter((s) => !W.same(s, "done")).map((s) => [s, s]), "Todo");
   const due = Object.assign(el("input"), { type: "date" });
   const quick = el("div", null, "dlg-quick"); for (const [lab, add] of [["今日", 0], ["明日", 1], ["+1週", 7]]) { const b = el("button", lab, "btn sm"); b.type = "button"; b.addEventListener("click", () => { const d = new Date(); d.setDate(d.getDate() + add); due.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }); quick.append(b); }
@@ -251,7 +263,8 @@ $("tb-sync").addEventListener("click", async () => {
   } catch (e) { tbMsg("PR同期に失敗しました: " + e.message, "err"); }
   b.disabled = false; b.textContent = "PR同期";
 });
-$("tb-q").addEventListener("input", (e) => { TB.q = e.target.value; if (TB.state) renderTasks(); });
+$("tb-q").value = TB.q;
+$("tb-q").addEventListener("input", (e) => { TB.q = e.target.value; saveFilter(); if (TB.state) renderTasks(); });
 // サイドピーク以外の「何でもない部分」をクリックしたら閉じる(カード・ボタン・入力・リンク・ダイアログ上のクリックは除く)
 document.addEventListener("click", (e) => {
   const d = $("tb-drawer"); if (d.hidden || !e.target.isConnected) return;

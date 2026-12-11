@@ -208,3 +208,72 @@ def test_pr_sync_endpoints_in_mock_mode(client=None):
     assert s["mock"] is True and "repos" in s
     r = c.post("/api/review-sync").json()
     assert r["ok"] is False and r["mock"] is True
+
+
+FILTER_NODE_TEST = r"""
+const W = require(process.argv[2]); const out = {};
+const cats = ["バイト", "研究", "生活・趣味", "ロボコン運営"];
+const t = (id, o) => Object.assign({ item_id: id, title: id, status: "Todo", category: null, updated_at: "2026-12-11T00:00:00Z", kind: "issue", repo: "o/r" }, o || {});
+const items = [t("b1", { category: "バイト", title: "棚卸し" }), t("r1", { category: "研究", title: "KFの理解" }), t("r2", { category: "研究", title: "論文 improve", kind: "pr", repo: "o/Go2_deploy", number: 7, pr: { author: "riku0622", draft: false, review_decision: "CHANGES_REQUESTED" }, review_sync: { label: "再レビュー待ち" } }),
+  t("l1", { category: "生活・趣味", title: "部屋の整理" }), t("n1", { title: "メモ", kind: "draft" })].map((x) => W.enrich(x, new Date(2026, 11, 11), {}));
+const ids = (f) => W.filterTasks(items, f).map((x) => x.item_id).join(",");
+out.parse = [W.parseQuery('foo NOT bar -"baz qux" "a b" - e-mail NOT'), W.parseQuery('NOT "x y"  -ｚ'), W.parseQuery('"unterminated -x')];
+out.q = { and: ids({ query: "研究 KF" }), not1: ids({ query: "NOT 研究" }), not2: ids({ query: "-研究 -バイト" }), phrase: ids({ query: '"論文 improve"' }), negphrase: ids({ query: '研究 -"論文 improve"' }),
+  author: ids({ query: "riku0622" }), at: ids({ query: "@riku0622" }), repo: ids({ query: "go2_deploy" }), pr: ids({ query: "pr" }), notpr: ids({ query: "-pr" }), issue: ids({ query: "issue -研究" }),
+  draft: ids({ query: "ドラフト" }), phase: ids({ query: "再レビュー" }), dec: ids({ query: "変更要求" }), uncat: ids({ query: "未分類" }), num: ids({ query: "#7" }), full: ids({ query: "ＫＦ" }), empty: ids({ query: "   " }) };
+out.cat = { none: ids({ exclude: ["バイト"] }), all: ids({ exclude: [] }), only: ids({ exclude: W.presets(cats)[2].exclude }), uncatOff: ids({ exclude: [W.NONE] }), combo: ids({ exclude: ["バイト"], query: "-研究" }), old: ids({ category: "研究" }) };
+out.presets = W.presets(cats).map((p) => [p.key, p.exclude.length]);
+out.desc = [[], ["バイト"], W.presets(cats)[2].exclude, ["バイト", "研究"], ["研究", "生活・趣味", "ロボコン運営", W.NONE]].map((e) => W.describeFilter(e, cats));
+out.toggle = [W.toggleCategory(["バイト"], "バイト"), W.toggleCategory([], "研究")];
+// 件数の連動(カテゴリ+検索の範囲)
+const due = (id, cat, extra) => W.enrich(Object.assign(t(id, { category: cat, due: "2026-12-09" }), extra || {}), new Date(2026, 11, 11), {});
+const ds = [due("a", "バイト"), due("b", "研究"), due("c", "研究", { title: "NGword" })];
+out.cnt = [W.attentionCounts(W.scope(ds, { exclude: [] })).overdue, W.attentionCounts(W.scope(ds, { exclude: ["バイト"] })).overdue, W.attentionCounts(W.scope(ds, { exclude: ["バイト"], query: "NOT ng" })).overdue];
+out.single = [W.singleCategory(W.presets(cats)[2].exclude, cats), W.singleCategory(["バイト"], cats), W.singleCategory([], cats)];
+// 保存
+const mem = {}; const st = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = v; } };
+out.load0 = W.loadFilter(st); W.saveFilter(st, { exclude: [], q: "-pr" }); out.load1 = W.loadFilter(st);
+mem[Object.keys(mem)[0]] = "{broken"; out.loadBad = W.loadFilter(st); out.loadNull = W.loadFilter(null);
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node が無い")
+def test_filter_checkbox_and_not_search(tmp_path):
+    f = tmp_path / "f.js"
+    f.write_text(FILTER_NODE_TEST, encoding="utf-8")
+    r = subprocess.run(["node", str(f), str(STATIC / "task-board.js")], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    p = o["parse"]
+    assert p[0] == {"pos": ["foo", "a b", "e-mail"], "neg": ["bar", "baz qux"]}      # 単独の - と末尾の NOT は無視。e-mail は除外語にしない
+    assert p[1] == {"pos": [], "neg": ["x y", "z"]}                                    # 全角マイナス・全角文字は半角に正規化
+    assert p[2] == {"pos": ["unterminated -x"], "neg": []}                                       # 閉じていない引用符は最後まで句
+    q = o["q"]
+    assert q["and"] == "r1" and q["not1"] == "b1,l1,n1" and q["not2"] == "l1,n1" and q["phrase"] == "r2" and q["negphrase"] == "r1"
+    assert q["author"] == "r2" and q["at"] == "r2" and q["repo"] == "r2" and q["num"] == "r2" and q["full"] == "r1"
+    assert q["pr"] == "r2" and q["notpr"] == "b1,r1,l1,n1"                            # "improve" の "pr" には反応しない(種別だけ)
+    assert q["issue"] == "b1,l1" and q["draft"] == "n1" and q["phase"] == "r2" and q["dec"] == "r2" and q["uncat"] == "n1"
+    assert q["empty"] == "b1,r1,r2,l1,n1"
+    c = o["cat"]
+    assert c["none"] == "r1,r2,l1,n1" and c["all"] == "b1,r1,r2,l1,n1" and c["only"] == "b1" and c["uncatOff"] == "b1,r1,r2,l1"
+    assert c["combo"] == "l1,n1" and c["old"] == "r1,r2"
+    assert o["presets"] == [["all", 0], ["no-baito", 1], ["only-baito", 4]]
+    assert o["desc"] == ["すべて", "バイト以外", "バイトのみ", "研究・生活・趣味・ロボコン運営・未分類のみ".replace("研究・生活・趣味・ロボコン運営・未分類のみ", "バイト・研究以外"), "バイトのみ"]
+    assert o["toggle"] == [[], ["研究"]]
+    assert o["cnt"] == [3, 2, 1]                                                       # 期限切れ件数がカテゴリ・検索に連動
+    assert o["single"] == ["バイト", None, None]
+    assert o["load0"] == {"exclude": ["バイト"], "q": "", "saved": False}              # 保存なし → 初期は「バイト以外」
+    assert o["load1"] == {"exclude": [], "q": "-pr", "saved": True}                    # 保存済みが優先(すべて表示も保存される)
+    assert o["loadBad"]["exclude"] == ["バイト"] and o["loadNull"]["exclude"] == ["バイト"]
+
+
+def test_filter_ui_wiring_pc_and_mobile():
+    pc, mob, tb = read("pc.js"), read("mobile.js"), read("task-board.js")
+    for js in (pc, mob):
+        assert "W.loadFilter(W.defaultStorage())" in js and "saveFilter" in js and "W.presets(" in js and "W.toggleCategory(" in js
+        assert 'type: "checkbox"' in js and "W.filterTasks(items, { exclude:" in js
+        assert "W.scope(items, { exclude:" in js or "W.scope(items, fScope())" in js
+        assert "localStorage" not in js                                                 # 保存は task-board.js だけが行う(絞り込み設定のみ)
+    assert "m-filter" in mob and "m-check" in read("mobile.css") and re.search(r"\.m-check\s*\{[^}]*min-height:\s*44px", read("mobile.css"))
+    assert "wani.taskFilter.v1" in tb and 'DEFAULT_EXCLUDE = ["バイト"]' in tb

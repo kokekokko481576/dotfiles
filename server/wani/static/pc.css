@@ -149,3 +149,10 @@ body.drawer-open main.wide { margin-right:min(480px, 94vw); }
 /* ボードは折り返さず横スクロール(GitHub Projects と同じ。ドロワー展開時も全列が同じ行に並ぶ) */
 .board { display:flex; gap:10px; overflow-x:auto; align-items:flex-start; padding-bottom:6px; }
 .board .col { flex:1 1 210px; min-width:210px; }
+
+/* カテゴリ絞り込み: プリセット + チェックボックス(ADR 0014) */
+.tb-presets, .tb-checks { display:inline-flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.tb-presets { margin-right:8px; padding-right:10px; border-right:1px solid var(--line); }
+.catcheck { display:inline-flex; align-items:center; gap:5px; font-size:13px; padding:3px 10px 3px 6px; border:1px solid var(--line); border-radius:999px; background:var(--card); cursor:pointer; user-select:none; }
+.catcheck input { margin:0; accent-color: hsl(var(--h, 140) 55% 42%); }
+.catcheck:has(input:not(:checked)) { color:var(--muted); background:transparent; border-style:dashed; text-decoration:line-through; }

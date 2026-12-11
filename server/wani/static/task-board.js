@@ -95,17 +95,101 @@
     return current + 1 > limit ? { category: task.category, limit, current } : null;
   }
 
-  // 絞り込み(カテゴリ・検索)の範囲。要対応カウントはこの範囲で数える(要対応フィルタ自体は含めない)
-  function scope(items, f) { return filterTasks(items, { category: f && f.category, query: f && f.query, attention: false }); }
+  // ---- 絞り込み(ADR 0014): カテゴリのチェックボックス(除外リスト方式) + 検索(NOT/-語/"句") ----
+  const NONE = "__none__"; // 「未分類」を表す内部キー
+  const FILTER_KEY = "wani.taskFilter.v1";
+  const DEFAULT_EXCLUDE = ["バイト"]; // 初期状態: 普段バイトが入るのがだるいので外しておく(保存済みがあればそちら優先)
+  const catKey = (t) => t.category || NONE;
 
+  // 検索語の解析: 通常語はAND、`NOT 語` / `-語` / `-"句"` は除外。`"a b"` は句として扱う。全角スペース/全角マイナスも可
+  function parseQuery(str) {
+    const pos = [], neg = [], re = /([-－−])?"([^"]*)(?:"|$)|(\S+)/g;
+    let m, pendingNot = false;
+    const nf = (x) => (x || "").normalize("NFKC").trim().toLowerCase();
+    while ((m = re.exec(str || ""))) {
+      let tok, n = false;
+      if (m[3] != null) {
+        tok = m[3];
+        if (tok === "NOT") { pendingNot = true; continue; }
+        if (/^[-－−]/.test(tok) && tok.length > 1) { n = true; tok = tok.slice(1); }
+      } else { tok = m[2]; n = !!m[1]; }
+      if (pendingNot) { n = true; pendingNot = false; }
+      tok = nf(tok); if (!tok || /^[-－−]+$/.test(tok)) continue;
+      (n ? neg : pos).push(tok);
+    }
+    return { pos, neg };
+  }
+  // PR/issue/ドラフトの種別語。これらは「種別」だけに一致させる(例: -pr がタイトルの "improve" を巻き込まないように)
+  const KIND_WORDS = { pr: "pr", "プルリク": "pr", "プルリクエスト": "pr", issue: "issue", "イシュー": "issue", draft: "draft", "ドラフト": "draft" };
+  function searchInfo(t) {
+    const nf = (x) => (x == null ? "" : String(x)).normalize("NFKC").toLowerCase();
+    const pr = t.pr || null, kinds = [t.kind || (t.draft ? "draft" : "issue")];
+    if (pr && pr.draft) kinds.push("draft");
+    const dec = pr && DECISION[pr.review_decision], chk = pr && CHECKS[pr.checks];
+    const fields = [t.title, t.repo, t.category || "未分類", (t.labels || []).join(" "), t.number ? "#" + t.number : "", t.number, t.status,
+      pr && pr.author, pr && pr.author && "@" + pr.author, t.review_sync && t.review_sync.label, dec && dec[0], chk && chk[0]].map(nf);
+    return { fields, kinds };
+  }
+  function matchesQuery(t, q) {
+    const pq = typeof q === "string" ? parseQuery(q) : q;
+    if (!pq.pos.length && !pq.neg.length) return true;
+    const { fields, kinds } = searchInfo(t);
+    const hit = (term) => (KIND_WORDS[term] ? kinds.includes(KIND_WORDS[term]) : fields.some((f) => f.includes(term)));
+    return pq.pos.every(hit) && !pq.neg.some(hit);
+  }
+
+  // カテゴリ: exclude = 非表示にするカテゴリ名(未分類は NONE)。除外リスト方式なので、後から増えたカテゴリは既定で表示される
+  const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  const allKeys = (categories) => (categories || []).concat([NONE]);
+  function presets(categories) {
+    const keys = allKeys(categories);
+    return [
+      { key: "all", label: "すべて", exclude: [] },
+      { key: "no-baito", label: "バイト以外", exclude: ["バイト"] },
+      { key: "only-baito", label: "バイトのみ", exclude: keys.filter((k) => k !== "バイト") },
+    ];
+  }
+  function toggleCategory(exclude, key) { return exclude.includes(key) ? exclude.filter((k) => k !== key) : exclude.concat([key]); }
+  // 現在の選択の説明(スマホの折りたたみ表示用)
+  function describeFilter(exclude, categories) {
+    const keys = allKeys(categories), ex = (exclude || []).filter((k) => keys.includes(k)), shown = keys.filter((k) => !ex.includes(k));
+    const nm = (k) => (k === NONE ? "未分類" : k);
+    const p = presets(categories).find((x) => sameSet(x.exclude.filter((k) => keys.includes(k)), ex));
+    if (p) return p.label;
+    if (!shown.length) return "表示なし";
+    return shown.length <= 2 ? shown.map(nm).join("・") + "のみ" : ex.map(nm).join("・") + "以外";
+  }
+  function categoryVisible(t, exclude) { return !(exclude || []).includes(catKey(t)); }
+
+  // 保存(端末ごと = localStorage)。壊れた値・使えない環境では既定値で動く
+  function loadFilter(storage) {
+    let f = null;
+    try { f = storage ? JSON.parse(storage.getItem(FILTER_KEY)) : null; } catch (e) {}
+    const ok = f && Array.isArray(f.exclude) && f.exclude.every((x) => typeof x === "string");
+    return { exclude: ok ? f.exclude.slice() : DEFAULT_EXCLUDE.slice(), q: ok && typeof f.q === "string" ? f.q : "", saved: !!ok };
+  }
+  // 保存先はこのファイルだけが localStorage に触れる(保存するのは絞り込み設定のみ。金銭・健康・認証情報は保存しない)
+  function defaultStorage() { try { return root.localStorage || null; } catch (e) { return null; } }
+  function saveFilter(storage, f) { if (!storage) return; try { storage.setItem(FILTER_KEY, JSON.stringify({ exclude: f.exclude, q: f.q || "" })); } catch (e) {} }
+
+  // 絞り込み(カテゴリ・検索)の範囲。要対応カウントはこの範囲で数える(要対応フィルタ自体は含めない)
+  function scope(items, f) { return filterTasks(items, { exclude: f && f.exclude, category: f && f.category, query: f && f.query, attention: false }); }
+
+  // f: { exclude?: [...], category?: "all"|"none"|名前(旧指定。単一選択), query, attention }
   function filterTasks(items, f) {
-    const q = norm(f && f.query), cat = (f && f.category) || "all";
+    const pq = parseQuery(f && f.query), cat = (f && f.category) || "all", ex = (f && f.exclude) || [];
     return items.filter((t) => {
       if (cat === "none" ? t.category : cat !== "all" && t.category !== cat) return false;
+      if (!categoryVisible(t, ex)) return false;
       if (f && f.attention && !needsAttention(t)) return false;
-      if (!q) return true;
-      return [t.title, t.repo, t.category, (t.labels || []).join(" "), t.number ? "#" + t.number : ""].some((x) => norm(x).includes(q));
+      return matchesQuery(t, pq);
     });
+  }
+  const isFiltered = (f) => !!(f && ((f.exclude && f.exclude.length) || (f.query && f.query.trim()) || f.attention));
+  // 新規追加の既定カテゴリ: 表示中のカテゴリがちょうど1つ(未分類を除く)ならそれ
+  function singleCategory(exclude, categories) {
+    const shown = allKeys(categories).filter((k) => !(exclude || []).includes(k));
+    return shown.length === 1 && shown[0] !== NONE ? shown[0] : null;
   }
 
   // 列ごとに分ける(列内の順序はProjectの並び順のまま)。未知のStatusは Todo 扱いにしない(その名前の列を足す)
@@ -143,6 +227,7 @@
   }
 
   const api = { WORKFLOW, SIDE, norm, same, hint, nextStep, parseDay, dueInfo, ageDays, ageLabel, repoShort, enrich,
-    needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, scope, columns, catHue, prBadges };
+    needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, scope, columns, catHue, prBadges,
+    NONE, DEFAULT_EXCLUDE, parseQuery, matchesQuery, presets, toggleCategory, describeFilter, categoryVisible, loadFilter, saveFilter, defaultStorage, isFiltered, singleCategory };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WaniTasks = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ワニ博士 PC</title>
-<link rel="stylesheet" href="pc.css?v=10">
+<link rel="stylesheet" href="pc.css?v=11">
 <link rel="stylesheet" href="task-detail.css?v=2">
 </head>
 <body>
@@ -31,7 +31,7 @@
     </div>
     <div class="tb-bar">
       <div class="tb-cats" id="tb-cats" role="group" aria-label="カテゴリで絞り込み"></div>
-      <input id="tb-q" type="search" placeholder="検索(タイトル・リポジトリ・#番号)" aria-label="検索">
+      <input id="tb-q" type="search" placeholder="検索(語 / NOT語 / -語 / &quot;句&quot;)" title="タイトル・リポジトリ・カテゴリ・作者・#番号・PR/issue などを検索。空白区切りはAND。NOT 語 または -語 で除外、&quot;a b&quot; で句。例: 研究 -PR  /  NOT riku0622" aria-label="検索">
       <button id="tb-add" class="btn primary" type="button">＋ 追加</button>
       <button id="tb-sync" class="btn" type="button" title="レビュー依頼されたPRをボードに取り込む">PR同期</button>
       <button id="tb-refresh" class="btn" type="button">更新</button>
@@ -196,9 +196,9 @@
     </div>
   </section>
 </main>
-<script src="task-board.js?v=4"></script>
+<script src="task-board.js?v=5"></script>
 <script src="md.js?v=1"></script>
 <script src="task-detail.js?v=2"></script>
-<script src="pc.js?v=11"></script>
+<script src="pc.js?v=12"></script>
 </body>
 </html>

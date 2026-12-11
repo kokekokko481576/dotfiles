@@ -160,3 +160,12 @@ body.m-dragging .m-board { scroll-snap-type: none; }
 .m-bcol .m-task { padding: 8px 10px; gap: 5px; } .m-bcol .m-task .ttl { font-size: 14px; }
 .m-bcol .m-empty { padding: 14px 0; text-align: center; }
 .m-ghost { max-width: 240px; }
+
+/* カテゴリ絞り込み(折りたたみ + チェックボックス。ADR 0014) */
+.m-filter { border: 1.5px solid var(--line); border-radius: 14px; background: var(--panel); margin: 8px 0; padding: 0 12px; }
+.m-filter > summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 700; cursor: pointer; }
+.m-filter[open] { padding-bottom: 10px; }
+.m-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 4px; }
+.m-check { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 14px; font-weight: 600; }
+.m-check input { width: 22px; height: 22px; margin: 0; accent-color: hsl(var(--h, 140) 55% 40%); }
+.m-check:has(input:not(:checked)) { color: var(--sub, #777); border-style: dashed; text-decoration: line-through; }

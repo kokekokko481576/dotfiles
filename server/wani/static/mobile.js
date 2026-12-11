@@ -441,7 +441,9 @@ async function loadConn() {
 // ======================================================= タスク(ボード): 列切替・絞り込み・検索・状態変更・クイック追加
 // 共通ロジックは task-board.js(window.WaniTasks)。既存の ぼうけん/リスト/マップ は「ゲーム表示」(隠しタブ game)に退避
 const W = window.WaniTasks;
-const TK = { state: null, cap: null, col: null, cat: "all", q: "", attention: false, err: null, msg: null };
+const TK = { state: null, cap: null, col: null, exclude: [], q: "", attention: false, err: null, msg: null, filterOpen: false };
+{ const f = W.loadFilter(W.defaultStorage()); TK.exclude = f.exclude; TK.q = f.q; } // 端末ごとに保存した絞り込み(無ければ「バイト以外」)
+const saveFilter = () => W.saveFilter(W.defaultStorage(), { exclude: TK.exclude, q: TK.q });
 async function postJson(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   let j = null; try { j = await res.json(); } catch (e) {}
@@ -501,28 +503,39 @@ function renderTasksPage() {
   kids.push(cc);
 
   // 要対応
-  const ac = W.attentionCounts(W.scope(items, { category: TK.cat, query: TK.q })), at = el("div", null, "m-attn" + (TK.attention ? " on" : ""));
+  const ac = W.attentionCounts(W.scope(items, { exclude: TK.exclude, query: TK.q })), at = el("div", null, "m-attn" + (TK.attention ? " on" : ""));
   for (const [n, label, cls] of [[ac.overdue, "期限切れ", "bad"], [ac.dueSoon, "期限間近", "warn"], [ac.staleReview, "Review放置", "warn"]]) { const b = el("button", null, "m-attn-b " + cls + (n ? "" : " zero")); b.type = "button"; b.append(el("b", String(n)), el("span", label)); b.addEventListener("click", () => { TK.attention = !TK.attention; renderTasksPage(); }); at.append(b); }
   kids.push(at);
   if (TK.attention) kids.push(el("div", "要対応のみ表示中(もう一度タップで解除)", "m-note"));
 
   // 検索・カテゴリ
-  const q = input({ type: "search", placeholder: "検索(タイトル・リポジトリ・#番号)", autocomplete: "off", value: TK.q }); q.className = "m-search"; q.setAttribute("aria-label", "検索");
-  q.addEventListener("input", () => { TK.q = q.value; const pos = q.selectionStart; renderTasksPage(); const n = $("m-tasks").querySelector(".m-search"); n.focus(); n.setSelectionRange(pos, pos); });
+  const q = input({ type: "search", placeholder: "検索(語 / NOT語 / -語 / \"句\")", autocomplete: "off", value: TK.q }); q.className = "m-search"; q.setAttribute("aria-label", "検索");
+  q.addEventListener("input", () => { TK.q = q.value; saveFilter(); const pos = q.selectionStart; renderTasksPage(); const n = $("m-tasks").querySelector(".m-search"); n.focus(); n.setSelectionRange(pos, pos); });
   kids.push(q);
-  const cats = el("div", null, "m-chips"); cats.append(chipBtn("すべて", TK.cat === "all", () => { TK.cat = "all"; renderTasksPage(); }));
-  for (const cn of S.categories) cats.append(chipBtn(cn, TK.cat === cn, () => { TK.cat = cn; renderTasksPage(); }, W.catHue(cn)));
-  cats.append(chipBtn("未分類", TK.cat === "none", () => { TK.cat = "none"; renderTasksPage(); })); kids.push(cats);
+  // カテゴリ絞り込み: 折りたたみ(普段は1行)。開くとプリセット + チェックボックス。PCと同じ仕様
+  const det = el("details", null, "m-filter"); det.open = TK.filterOpen; det.addEventListener("toggle", () => { TK.filterOpen = det.open; });
+  const hidN = items.filter((t) => !W.categoryVisible(t, TK.exclude)).length;
+  det.append(el("summary", `カテゴリ: ${W.describeFilter(TK.exclude, S.categories)}` + (hidN ? `(${hidN}件非表示)` : "")));
+  const apply = (ex) => { TK.exclude = ex; saveFilter(); renderTasksPage(); };
+  const pre = el("div", null, "m-chips");
+  for (const p of W.presets(S.categories)) pre.append(chipBtn(p.label, W.describeFilter(TK.exclude, S.categories) === p.label, () => apply(p.exclude)));
+  const grid = el("div", null, "m-checks");
+  for (const k of S.categories.concat([W.NONE])) {
+    const lab = el("label", null, "m-check"), cb = input({ type: "checkbox" }); cb.checked = !TK.exclude.includes(k); cb.addEventListener("change", () => apply(W.toggleCategory(TK.exclude, k)));
+    if (k !== W.NONE) lab.style.setProperty("--h", W.catHue(k)); lab.append(cb, el("span", k === W.NONE ? "未分類" : k)); grid.append(lab);
+  }
+  det.append(pre, grid, el("div", "検索: 空白区切りはAND。NOT 語 / -語 で除外、\"a b\" で句。例: 研究 -PR", "m-note"));
+  kids.push(det);
 
   // PC と同じ6列ボード(横スクロール + スナップ)。列の見出しに件数・In Progress の上限を出す
-  const filtered = W.filterTasks(items, { category: TK.cat, query: TK.q, attention: TK.attention }), cols = W.columns(filtered, S.statuses);
+  const filtered = W.filterTasks(items, { exclude: TK.exclude, query: TK.q, attention: TK.attention }), cols = W.columns(filtered, S.statuses);
   const wip = W.wipSummary(items, S.rules, S.categories), board = el("div", null, "m-board"); board.id = "m-board";
   for (const col of cols) {
     const total = items.filter((t) => W.same(t.status, col.status)).length, box = el("section", null, "m-bcol"); box.dataset.status = col.status;
     const head = el("header", null, "m-bhead"), line = el("div"); line.append(el("b", col.status), " ", el("span", col.items.length === total ? String(total) : `${col.items.length}/${total}`, "m-bcount")); head.append(line, el("div", col.hint, "m-note"));
     if (W.same(col.status, "in progress")) { const w = el("div", null, "m-chips"); for (const x of wip) w.append(el("span", `${x.category || "未分類"} ${x.count}${x.limit != null ? "/" + x.limit : ""}${x.state === "over" ? " 超過" : x.state === "full" ? " 上限" : ""}`, "m-wip " + x.state)); head.append(w); }
     box.append(head);
-    if (!col.items.length) box.append(el("div", TK.q || TK.cat !== "all" || TK.attention ? "該当なし" : "なし", "m-empty"));
+    if (!col.items.length) box.append(el("div", W.isFiltered({ exclude: TK.exclude, query: TK.q, attention: TK.attention }) ? "該当なし" : "なし", "m-empty"));
     for (const t of col.items) box.append(taskCard(t));
     board.append(box);
   }
@@ -658,7 +671,7 @@ async function openTaskAdd() {
     sh.append(el("div", "タスクを追加", "sheet-title"));
     const f = el("form", null, "m-form"), msg = el("div", null, "m-note");
     const title = input({ type: "text", maxlength: "200", placeholder: "例: モータドライバの発注", autocomplete: "off", required: "" });
-    const cat = select([["", "未分類"], ...S.categories.map((c) => [c, c])], TK.cat !== "all" && TK.cat !== "none" ? TK.cat : "");
+    const cat = select([["", "未分類"], ...S.categories.map((c) => [c, c])], W.singleCategory(TK.exclude, S.categories) || "");
     const col = select(S.statuses.filter((s) => !W.same(s, "done")).map((s) => [s, s]), "Todo");
     const due = input({ type: "date" });
     const qd = el("div", null, "m-chips"); for (const [lab, n] of [["今日", 0], ["明日", 1], ["+1週", 7]]) qd.append(chipBtn(lab, false, () => { due.value = dayStr(n); }));
