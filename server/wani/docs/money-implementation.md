@@ -33,6 +33,11 @@
 - API: `POST/PATCH recurring` は `account_id`(銀行等。カードIDでも可)または `card_account_id`。PATCH で支払い元・開始日も変更可。`GET recurring` に `card_account_id`。
 - UI: PC=登録フォーム(支払い元は種別つき選択)+登録済み一覧(編集/停止)、スマホ=お金画面の「毎月の定期」+編集シート。テスト: `tests/test_recurring_source.py`。
 
+## 定期候補と明細照合(ADR 0018)
+- `src/recurring_match.py`: 候補抽出(`candidates`)、取り込み時の照合(`match_event`)、確認待ち(`reviews`/`resolve`)。マイグレーション v5: `recurring_events.aliases`、`money_events.recurring_candidates`。
+- API: `GET recurring/candidates`、`GET recurring/reviews`、`POST events/{id}/resolve-recurring`、`POST/PATCH recurring` の `aliases`。取り込み結果に `recurring_linked` / `recurring_review`。
+- テスト: `tests/test_recurring_match.py`(架空データ)。
+
 ## API(`/api/money`)
 - `GET/POST accounts`、`POST snapshots`、`GET balances`
 - `GET/POST events`、`PATCH events/{id}`(キャンセル・確定・日付変更・定期イベントへの紐づけ)、`POST events/import`(取り込み用)

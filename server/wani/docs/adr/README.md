@@ -35,3 +35,4 @@ ADR にせず、コードのコメントか `docs/money-implementation.md` に�
 | [0015](0015-white-base-ui.md) | UIを白ベース固定にする(背景は極薄グレー、カード/列は白、境界線と影で区切る。ダークは廃止) | Accepted (Claude判断・本人未確認) |
 | [0016](0016-moneyforward-sync-and-csv-import.md) | 口座連携はMuse経由のマネーフォワードME同期+CSV取り込み(予備)で行い、認証情報は預からない。二重計上防止・冪等・鮮度表示 | Accepted (Claude判断・本人未確認) |
 | [0017](0017-recurring-payment-source-select.md) | 定期イベントの支払い元は登録済みの銀行口座・カードから選び、カード払い(利用日→引落日)にも対応する | Accepted (Claude判断・本人未確認) |
+| [0018](0018-recurring-candidates-and-statement-matching.md) | 定期候補を過去明細から選び、明細表記(別名)で実績と照合して二重計上を防ぐ(固定費のみ。曖昧なら確認待ち) | Accepted (Claude判断・本人未確認) |
