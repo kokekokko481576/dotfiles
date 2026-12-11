@@ -19,12 +19,18 @@
 - 表示: `task-detail.js`(PC/スマホ共有)、Markdownは `md.js`(innerHTML不使用、リンクはhttp/httpsのみ)。
 - スマホ: `m-board`(scroll-snap)。自動スクロールの定数は `mobile.js` の `EDGE`(56px)/`MAXV`(16px/フレーム)。
 
+## レビュー依頼PRの同期(ADR 0013 / dotfiles#7)
+- 対象: `WANI_REVIEW_REPOS`(既定 `kokekokko481576/Go2_deploy`)の open・非draft・作者が本人でないPRのうち、依頼あり/未レビュー/本人のレビュー後に作者の動きあり → **Todo/バイト**、レビュー済みで作者対応待ち → **Review**、merge/close → **Done**。issueは入れない。
+- 同期: wani内のスレッドが30分ごと(`WANI_REVIEW_SYNC_MINUTES`、0で無効)+手動 `POST /api/review-sync`(PCの「PR同期」/スマホ上部の「PR同期」)。`GET /api/review-sync` で最後の結果。
+- 識別: `DATA_DIR/review_sync.json`。判定が変わった時だけ列を動かし、本人の手動移動は判定が同じ間は上書きしない。既存項目は引き取り(触らない)、外した項目は再追加しない。
+- 表示: カードに PRバッジ・@作者・フェーズ(再レビュー待ち/未レビュー/作者対応待ち)・レビュー判定・チェック状態。詳細にブランチ・差分・チェック結果・レビュー・レビューコメント(スレッド)・コミット・変更ファイル。
+
 ## API 要点
 - 状態変更 `{status, check_wip:true, force:false}`: 上限超過なら 409 `{code:"wip_limit", category, limit, current, message}`。`force:true` で実行。`check_wip` なしは従来どおり。
 - `GET /api/capacity`: `target`/`done_today`/`remaining`/`hints`/`sleep`/`method`/`caveat`。実績不足なら `target:null`。
 
 ## 確認結果(開発環境・モックデータと実データ読み取り)
-- テスト: `python -m pytest tests` 61件。node があれば `task-board.js` の純関数も検証。
+- テスト: `python -m pytest tests` 88件(うちPR同期・PR詳細・PRバッジ・UI配線)。node があれば `task-board.js` の純関数も検証。
 - PC 1400px: 6列が横並び、横スクロールなし。WIP警告ダイアログ、昇格・ドラッグ・追加・絞り込み・検索を操作確認。
 - スマホ 360/412px: 横スクロールなし、全ボタン44px以上(自動計測で小さいターゲット0件)、WIP警告シート、🎮との往復を確認。
 - 実データ(Project #48, 40件)は読み取り専用でレイアウト確認のみ(書き込み操作は未実施)。
@@ -35,3 +41,6 @@
 追記(ドラッグ統一後): PC 1400px でドロップ・WIP警告・詳細ドロワー編集・カウント連動、スマホ 360px で合成タッチによる長押し→ゾーンドロップ・スクロール誤判定なし・詳細シートを確認。実機タッチは未確認。
 
 追記(ADR 0012): 実GitHub(Project #48)で詳細APIを読み取り確認(本文・コメント・参照イベントが取得できた)。スマホ360pxで横ボード・長押しドラッグ・右端での自動スクロール(約588px/0.7秒)・Reviewへのドロップ・WIP警告・詳細シート、横スクロールなしを確認。実機タッチは未確認。
+
+追記(ADR 0013): 実GitHub(Go2_deploy)で対象判定を確認(#95・#94=再レビュー待ち/#98・#88=未レビュー→Todo、#97・#96=作者対応待ち→Review)。6件をProjectへ追加しTodo/Review・カテゴリ「バイト」を確認、2回目の同期は変更0件(冪等)。
+PR詳細APIは実PR(#95 / #97 / #88)で本文・レビュー・レビュースレッド・コミット・変更ファイルを読み取り確認(このリポジトリにはCIがなくチェック結果は空)。PC 1500px とスマホ 412px でカードのバッジ・詳細のPRセクションを確認。
