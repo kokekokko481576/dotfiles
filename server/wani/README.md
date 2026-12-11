@@ -1,11 +1,11 @@
 # wani (ワニ博士)
 
 GitHub Projects V2 連携のたまごっち風タスク管理 PWA/TWA。タスクの正は GitHub Project、
-気分・日次履歴などローカル状態は JSON で保持する。2026-12 から金銭機能(SQLite)と PC 向け画面を追加中。
+気分・日次履歴などローカル状態は JSON で保持する。2026-12 から金銭機能(SQLite)と PC 向け画面を追加中。睡眠・活動は health-receiver の DB を読み取り専用で表示する。
 
 ## 構成(現行)
 - バックエンド: Python 3.12 + FastAPI(`src/`)。フロントエンド: 素のHTML/CSS/JS(`static/`)
-  - スマホ UI: `index.html`(ぼうけん/リスト/マップの 3 モード)。PC UI: `pc.html`(Today / Money)
+  - スマホ UI: `index.html`(ぼうけん/リスト/マップの 3 モード)。PC UI: `pc.html`(タスク / お金 / 睡眠 / 活動 / 接続)
 - 実行時データ: `/mnt/data/ai/wani/`(コンテナ内 `/app/data`)。既存は JSON、金銭は SQLite(`wani.db`、`WANI_DB_PATH` で変更可)
 - 配信: Docker Compose(service `wani`、ポート8090、`127.0.0.1` のみ)+ Tailscale Serve(tailnet内のみ)。アプリ認証なし
 - Android: Bubblewrap の TWA(`twa/`、`tools/build_apk.sh`)
@@ -20,5 +20,6 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ## ドキュメント
 - [金銭機能 要件(確定仕様)](docs/money-requirements.md) — 関連 issue: kokekokko481576/dotfiles#4
 - [金銭機能 実装メモ](docs/money-implementation.md) — ファイル構成、API、テスト、未実装
+- [睡眠・活動表示 実装メモ](docs/health-display.md) — データの流れ、API、計算方法、残課題(設計判断は [ADR 0008](docs/adr/0008-health-data-read-only-from-health-receiver-sqlite.md))
 - [ADR 一覧(設計判断の記録)](docs/adr/README.md)
 - [本人作業リスト](docs/user-actions.md) — 認証・実データ入力・本番反映など、本人だけができる作業

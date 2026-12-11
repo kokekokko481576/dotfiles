@@ -4,13 +4,15 @@
 終わったらチェックを付ける。判断の背景は [adr/](adr/README.md)。
 
 ## A. 本番に反映する(コミット・デプロイ)
-- [ ] 未コミット差分を確認してコミット/push する(Claude はコミットしていない)。
-  - `server/wani/src/main.py` には 2 種類の差分が混ざっている: 以前からの `LLM_MODEL` 既定値の変更(1 行、意図したものか要確認)と、
-    今回の金銭ルーター登録(import と `include_router` の 2 か所)。コミット時に分けるなら `git add -p`。
-  - 新規: `src/db.py` `money*.py` `static/pc.*` `tests/` `requirements-dev.txt` `docs/` `README.md`
-- [ ] 本番反映(Claude は再起動・デプロイをしていない): `cd ~/dotfiles/server && docker compose build wani && docker compose up -d wani`
-  - 初回起動で `/mnt/data/ai/wani/wani.db` が作られる(コンテナは現状 root 実行)。
-- [ ] 動作確認: `https://kokko-server-pavilion.tailed0412.ts.net:8443/pc.html`(PC)と、スマホ UI(従来の URL)が従来どおり動くこと。
+2026-12-11 時点の状況: 本人の指示で 2 コミット作成済み(`cb5e6e4` health-receiver、`edebb2f` wani のお金・睡眠・接続一覧)。**push はしていない**。
+本番の wani コンテナは、活動タブまでを含む最新の作業ツリーでビルド・起動済み(本人の指示による)。
+- [ ] 未コミット分を確認してコミットする(活動表示と今回のドキュメント):
+  - 活動: `src/activity_api.py` `tests/test_activity.py` `static/pc.css` `pc.html` `pc.js`、`src/main.py` の活動ルーター登録(import と `include_router`)
+  - ドキュメント: `docs/adr/0008-*.md` `docs/adr/README.md` `docs/health-display.md` `docs/user-actions.md` `docs/money-implementation.md` `README.md`
+  - `server/docker-compose.yml` と `server/wani/src/main.py` には、本リストの作業と無関係な未コミット差分(litellm・searxng 等、`LLM_MODEL`)が混ざっている。**混ぜずに `git add -p` で分ける**
+- [ ] push するか決める(現状はローカルのみ)。
+- [ ] 動作確認: `https://kokko-server-pavilion.tailed0412.ts.net:8443/pc.html`(PC。タスク/お金/睡眠/活動/接続)と、スマホ UI(従来の URL)が従来どおり動くこと。
+- 初回起動で `/mnt/data/ai/wani/wani.db` は作成済み(コンテナは現状 root 実行)。
 
 ## B. 実データを入れる(本人だけが知っている情報)
 実残高・口座情報は Claude もリポジトリも持たない。PC 画面の「登録」(または API)から入れる。
@@ -44,3 +46,17 @@
 - [ ] [ADR 0004](adr/0004-snapshot-is-the-balance-baseline.md) スナップショット基準 / [ADR 0005](adr/0005-import-dedup-keep-and-count-uncertain.md) 取り込み重複の扱い
 - [ ] 確認待ち(`needs_review`)の重複候補は「数える」にした(保守側)
 - [ ] 定期イベントの置き換えは、確定(committed/settled)イベントだけが予測を置き換える。`planned` は置き換えない
+
+## F. 睡眠・活動表示まわり(判断・調査が必要)
+背景は [ADR 0008](adr/0008-health-data-read-only-from-health-receiver-sqlite.md) と [health-display.md](health-display.md)。
+- [ ] **歩数の出所問題**: 歩数・距離・活動カロリーは `data_origin` が付かない日別合計で、バンドを着けていない日(出張の 12/7〜9)にも歩数が出る
+  (スマホの歩数が混ざっている可能性)。「バンドの歩数だけ」にしたいか決める。そうする場合は HC Webhook の送信設定(送信元の絞り込み・生レコード送信)を確認する
+- [ ] **心拍の受信停止の調査**: Mi Fitness 由来の心拍が 2026-11-27 06:34 で止まっている。Mi Fitness の Health Connect 書き込み許可(心拍)、
+  HC Webhook の送信対象に心拍が入っているか、を確認する。SpO2・HRV・運動セッションも未受信(同じ確認で一緒に見る)
+- [ ] **歩数の目安**: 歩数リングの 8,000 歩は仮の値(`src/activity_api.py` の `STEP_GOAL`)。変えたい値を決める
+- [ ] **活動分のコミット/push**: 上記 A のとおり。活動表示(`activity_api.py` ほか)は未コミット
+- [ ] **`LLM_MODEL` の未コミット変更**: `src/main.py` の既定値(`gemini-2.5-flash-vertex` → `GPT-OSS:20B-ollama-thirdwave`)は本人が以前から持つ変更で、
+  睡眠・活動のコミットには含めていない。意図したものか確認し、別コミットにするか決める
+- [ ] **スマホ表示の要否**: 睡眠・活動をスマホ UI(`index.html`)に出すか決める(案: ホームに昨夜の睡眠を1行)。現状は PC 画面のみ
+- [ ] ADR 0008 の確認(Claude 判断。不満があれば変更): 専用テーブルを持たず read-only で参照する方式でよいか
+

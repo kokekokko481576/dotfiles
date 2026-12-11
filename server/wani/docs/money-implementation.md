@@ -10,7 +10,7 @@
 | `src/money.py` | 計算(DB に触れない純粋関数): 確定支出控除後残高、日付別予測、定期イベント展開、カード引き落とし日 |
 | `src/money_repo.py` | DB アクセス、バリデーション、取り込み(重複照合)、同期状態、監査ログ |
 | `src/money_api.py` | `/api/money/*` ルーター(`main.py` から `include_router`) |
-| `static/pc.html` `pc.js` `pc.css` | PC 向け画面(`<アプリURL>/pc.html`)。リボンで「タスク / お金 / 接続」を切替、予測グラフはホバーで吹き出し、幅に余裕があるときだけ要約を表示。スマホ UI(`index.html` 等)は未変更 |
+| `static/pc.html` `pc.js` `pc.css` | PC 向け画面(`<アプリURL>/pc.html`)。リボンで「タスク / お金 / 睡眠 / 活動 / 接続」を切替(睡眠・活動は [health-display.md](health-display.md))、予測グラフはホバーで吹き出し、幅に余裕があるときだけ要約を表示。スマホ UI(`index.html` 等)は未変更 |
 | `tests/` | pytest(一時 DB を使用。本番 DB・実データには触れない) |
 
 ## スキーマ(マイグレーション v1)
@@ -47,6 +47,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 - 取り込み経路そのもの(通知メール・明細・CSV)。API(`events/import`、`sync/{source}`)は用意済み。
 - 確認待ち(`needs_review`)の一覧・解消 UI。定期イベントと確定イベントの自動照合。
 - カード請求明細との突合(請求額と購入合計の照合)。土日祝の引き落とし日繰り延べ。
-- PC UI のタスク画面は既存 `/api/state` の読み取り専用表示のみ。睡眠集計・カレンダーは未接続(health-receiver は別コンテナ・別 DB)。
+- PC UI のタスク画面は既存 `/api/state` の読み取り専用表示のみ。カレンダーは未接続。
+  睡眠・活動は health-receiver の DB を読み取り専用で参照して表示済み(別ドキュメント: [health-display.md](health-display.md)、ADR 0008)。金銭機能とは連携していない。
 - 接続の「ログイン」ボタン(Google OAuth 等)は無効のまま。トークンの保存方法を決めてから実装(ADR 0006)。メール解析・CSV パーサも未実装。
 - 購入履歴メール(Amazon 等)・ポイント管理(ADR 0003)。
