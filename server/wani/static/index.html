@@ -9,9 +9,10 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="mobile.css?v=1">
 </head>
 <body>
-<main class="app">
+<main class="app" id="tasks-app">
   <header class="topbar">
     <h1>ワニ博士</h1>
     <div class="topbar-right">
@@ -98,6 +99,28 @@
   </footer>
 </main>
 
+
+<!-- ======== スマホ用ページ(ホーム/お金/健康/接続)。タスクは既存の #tasks-app をそのまま使う ======== -->
+<div id="m-app" class="m-app" hidden>
+  <section class="m-page" id="m-home" hidden></section>
+  <section class="m-page" id="m-money" hidden></section>
+  <section class="m-page" id="m-health" hidden></section>
+  <section class="m-page" id="m-conn" hidden></section>
+</div>
+
+<nav class="m-nav" id="m-nav" aria-label="画面切替">
+  <button type="button" data-tab="home"><i aria-hidden="true">🏠</i><span>ホーム</span></button>
+  <button type="button" data-tab="tasks"><i aria-hidden="true">✅</i><span>タスク</span></button>
+  <button type="button" data-tab="money"><i aria-hidden="true">💴</i><span>お金</span></button>
+  <button type="button" data-tab="health"><i aria-hidden="true">💤</i><span>健康</span></button>
+  <button type="button" data-tab="conn"><i aria-hidden="true">🔗</i><span>接続</span></button>
+</nav>
+
+<!-- クイック入力シート(お金/タスク共用の器。中身は mobile.js が作る) -->
+<div id="m-sheet-backdrop" class="sheet-backdrop" hidden>
+  <div id="m-sheet" class="task-sheet m-sheet" role="dialog" aria-modal="true"></div>
+</div>
+
 <!-- タスク操作シート(ぼうけん/マップ共用) -->
 <div id="sheet-backdrop" class="sheet-backdrop" hidden>
   <div id="task-sheet" class="task-sheet" role="dialog" aria-modal="true">
@@ -136,5 +159,6 @@
 </div>
 
 <script type="module" src="app.js?v=17"></script>
+<script type="module" src="mobile.js?v=1"></script>
 </body>
 </html>

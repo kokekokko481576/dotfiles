@@ -1,0 +1,111 @@
+/* ワニ博士 スマホUI: ボトムタブ + ホーム/お金/健康/接続。style.css の変数と配色を再利用する。
+   基準幅は Pixel 7a 相当(約412 CSS px)。横スクロールなし・タッチターゲット44px以上・safe-area対応。 */
+:root {
+  --m-nav-h: 58px;
+  --m-red: #c0392b; --m-amber: #b9770e;
+  --st-deep:#3b4cc0; --st-light:#7aa2e8; --st-rem:#b66fd6; --st-awake:#f0a04b;
+}
+@media (prefers-color-scheme: dark) { :root { --m-red:#ff7b6b; --m-amber:#f0b24a; } }
+
+html, body { overflow-x: hidden; }
+/* ボトムナビぶんの余白(既存の #tasks-app にも効かせる) */
+body { padding-bottom: calc(var(--m-nav-h) + env(safe-area-inset-bottom)); }
+
+.m-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: flex; justify-content: center;
+  background: var(--panel); border-top: 1.5px solid var(--line);
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+}
+.m-nav button {
+  flex: 1; max-width: 96px; min-height: var(--m-nav-h);
+  border: none; background: transparent; color: var(--sub);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 11px; font-weight: 700;
+}
+.m-nav button i { font-style: normal; font-size: 20px; line-height: 1; filter: grayscale(1); opacity: .7; }
+.m-nav button.active { color: var(--green-deep); }
+.m-nav button.active i { filter: none; opacity: 1; }
+@media (prefers-color-scheme: dark) { .m-nav button.active { color: var(--green); } }
+
+/* タスクタブ以外では既存アプリ本体を隠す(DOM と状態は残す) */
+body[data-tab]:not([data-tab="tasks"]) #tasks-app { display: none; }
+body[data-tab="tasks"] #m-app { display: none; }
+/* ぼうけんの横向きフルスクリーン時はナビも消す(既存の挙動を壊さない) */
+@media (orientation: landscape) and (max-height: 520px) {
+  body[data-tab="tasks"]:has(#view-adventure:not([hidden])) .m-nav { display: none; }
+  body[data-tab="tasks"]:has(#view-adventure:not([hidden])) { padding-bottom: 0; }
+}
+
+.m-app { max-width: 480px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 16px max(14px, env(safe-area-inset-left)); }
+.m-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.m-page[hidden] { display: none; }
+.m-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.m-head h1 { font-size: 20px; letter-spacing: 1px; }
+.m-sub { font-size: 12px; color: var(--sub); }
+
+.m-card { background: var(--panel); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; }
+.m-card h2 { font-size: 13px; color: var(--sub); font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+a.m-card, button.m-card, .m-card.tap { display: block; text-decoration: none; color: inherit; text-align: left; width: 100%; font: inherit; cursor: pointer; }
+.m-big { font-size: 26px; font-weight: 800; line-height: 1.15; word-break: keep-all; overflow-wrap: anywhere; }
+.m-mid { font-size: 18px; font-weight: 700; }
+.m-neg { color: var(--m-red); } .m-pos { color: var(--green-deep); }
+@media (prefers-color-scheme: dark) { .m-pos { color: var(--green); } }
+.m-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.m-kv { min-width: 0; } .m-kv .k { font-size: 11px; color: var(--sub); } .m-kv .v { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.m-row { display: flex; gap: 12px; align-items: center; }
+.m-note { font-size: 12px; color: var(--sub); line-height: 1.5; }
+.m-warn { background: rgba(185,119,14,.14); border: 1.5px solid var(--m-amber); color: var(--ink); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; }
+.m-info { background: var(--chip); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+.m-err { background: #fdeaea; color: var(--danger); border: 1px solid #f0b6b0; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+@media (prefers-color-scheme: dark) { .m-err { background: #341c1a; border-color: #67312c; color: #f2a49c; } }
+.m-empty { color: var(--sub); font-size: 13px; padding: 6px 0; }
+
+/* 操作ボタン/セグメント(最小44px) */
+.m-btn { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--green-deep); background: var(--green); color: #fff; font-size: 15px; font-weight: 700; }
+.m-btn.ghost { background: var(--chip); color: var(--ink); border-color: var(--line); }
+.m-btn:disabled { opacity: .5; }
+.m-seg { display: flex; gap: 4px; background: var(--chip); border: 1.5px solid var(--line); border-radius: 12px; padding: 3px; }
+.m-seg button { flex: 1; min-height: 44px; border: none; background: transparent; color: var(--sub); font-size: 14px; font-weight: 700; border-radius: 9px; padding: 0 6px; }
+.m-seg button.active { background: var(--green); color: #fff; }
+.m-quick { display: flex; gap: 8px; }
+.m-quick .m-btn { flex: 1; padding: 0 8px; }
+
+/* ホーム: 要約カード */
+.m-ring { position: relative; width: 84px; height: 84px; flex: none; }
+.m-ring.big { width: 150px; height: 150px; }
+.m-ring svg { width: 100%; height: 100%; }
+.m-ring .tr { fill: none; stroke: var(--line); stroke-width: 12; }
+.m-ring .ar { fill: none; stroke-width: 12; stroke-linecap: round; stroke-dasharray: 314.16; transition: stroke-dashoffset .5s; }
+.m-ring .tx { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-weight: 800; font-size: 14px; line-height: 1.2; }
+.m-ring.big .tx { font-size: 20px; }
+.m-ring .tx small { font-size: 10px; color: var(--sub); font-weight: 600; }
+.m-list { list-style: none; padding: 0; display: flex; flex-direction: column; }
+.m-list li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; min-height: 44px; align-items: center; }
+.m-list li:first-child { border-top: none; }
+.m-list .t { min-width: 0; overflow-wrap: anywhere; } .m-list .a { white-space: nowrap; font-weight: 700; }
+.m-chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 8px; background: var(--chip); color: var(--sub); margin-left: 6px; font-weight: 600; }
+.m-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.m-bar i { display: block; height: 100%; background: var(--green); }
+
+/* グラフ: 縦スクロールは通し、横ドラッグでカーソルを動かす */
+.m-chart { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.m-chart svg { width: 100%; display: block; }
+.m-tip { position: absolute; top: 0; pointer-events: none; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; line-height: 1.4; box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 5; white-space: nowrap; max-width: 90%; }
+.m-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--sub); margin-top: 6px; }
+.m-legend b { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+/* 接続 */
+.m-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--chip); color: var(--sub); }
+.m-badge.connected { background: rgba(63,163,77,.2); color: var(--green-deep); }
+.m-badge.needs_reauth, .m-badge.error { background: rgba(192,57,43,.18); color: var(--m-red); }
+
+/* シート内フォーム(iOSのズーム回避で16px) */
+.m-sheet { max-height: 88dvh; overflow-y: auto; }
+.m-form { display: flex; flex-direction: column; gap: 10px; }
+.m-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--sub); font-weight: 700; }
+.m-form input, .m-form select { font-size: 16px; min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--chip); color: var(--ink); width: 100%; min-width: 0; }
+.m-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.m-form .actions { display: flex; gap: 8px; } .m-form .actions .m-btn { flex: 1; }
+.m-fab { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(var(--m-nav-h) + 14px + env(safe-area-inset-bottom)); z-index: 29; width: 56px; height: 56px; border-radius: 28px; border: none; background: var(--green); color: #fff; font-size: 28px; line-height: 1; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+.m-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--m-nav-h) + 80px + env(safe-area-inset-bottom)); background: #222; color: #fff; padding: 9px 16px; border-radius: 20px; font-size: 14px; z-index: 60; max-width: 90vw; }

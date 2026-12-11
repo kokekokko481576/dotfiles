@@ -1,8 +1,8 @@
 // 静的ファイルのみキャッシュするService Worker。/api/は常にネットワーク。
 // PWAのインストール要件を満たすための最小構成。
-const CACHE = "wani-v12";
+const CACHE = "wani-v13";
 const ASSETS = ["./", "index.html", "style.css", "app.js", "sprites.js",
-                "classic.js", "adventure.js", "map.js",
+                "classic.js", "adventure.js", "map.js", "mobile.js", "mobile.css",
                 "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
