@@ -21,6 +21,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ## ドキュメント
 - [金銭機能 要件(確定仕様)](docs/money-requirements.md) — 関連 issue: kokekokko481576/dotfiles#4
 - [金銭機能 実装メモ](docs/money-implementation.md) — ファイル構成、API、テスト、未実装
+- 定期イベント: 支払い元は登録済みの銀行口座・カードから選択(カード払い対応)。[ADR 0017](docs/adr/0017-recurring-payment-source-select.md)、関連 issue: dotfiles#12
 - [口座連携(MF同期・CSV取り込み)](docs/money-sync.md) — Muse向けの同期API仕様・CSV。関連 issue: dotfiles#10 / #11
 - [スマホUI 実装メモ](docs/mobile-ui.md) — ボトムタブ構成、使うAPI、確認結果、残課題(設計判断は [ADR 0009](docs/adr/0009-mobile-ui-bottom-tabs-keep-legacy-task-app.md))
 - [タスクボード 実装メモ](docs/task-board.md) — 列の意味・上限・目安の計算・レビュー依頼PRの同期・絞り込み(チェックボックス/NOT検索)・API・確認結果(設計判断は [ADR 0010](docs/adr/0010-task-board-ui-wip-limits-and-daily-capacity.md)・[ADR 0011](docs/adr/0011-task-board-drag-only-and-detail-peek.md)・[ADR 0012](docs/adr/0012-github-detail-readonly-and-mobile-horizontal-board.md)・[ADR 0013](docs/adr/0013-review-requested-pr-sync-to-board.md)・[ADR 0014](docs/adr/0014-category-checkbox-filter-and-not-search.md))

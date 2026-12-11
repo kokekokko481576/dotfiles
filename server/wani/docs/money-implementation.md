@@ -28,6 +28,11 @@
 - API: `POST ingest/moneyforward[?dry_run]`、`GET sources`、`POST sync/{source}`(失敗・再認証の通知)、`GET csv/profiles`、`POST csv/preview`、`POST csv/import`。
 - テスト: `tests/test_money_sync.py`(架空データ)。
 
+## 定期イベントの支払い元(ADR 0017)
+- マイグレーション v4: `recurring_events.card_account_id`。カード払いは発生日=利用日→締め日/引落日で引き落とし日→カードの引落口座から出る(`money.forecast`)。
+- API: `POST/PATCH recurring` は `account_id`(銀行等。カードIDでも可)または `card_account_id`。PATCH で支払い元・開始日も変更可。`GET recurring` に `card_account_id`。
+- UI: PC=登録フォーム(支払い元は種別つき選択)+登録済み一覧(編集/停止)、スマホ=お金画面の「毎月の定期」+編集シート。テスト: `tests/test_recurring_source.py`。
+
 ## API(`/api/money`)
 - `GET/POST accounts`、`POST snapshots`、`GET balances`
 - `GET/POST events`、`PATCH events/{id}`(キャンセル・確定・日付変更・定期イベントへの紐づけ)、`POST events/import`(取り込み用)
