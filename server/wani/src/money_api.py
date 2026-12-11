@@ -227,9 +227,17 @@ class ResolveIn(BaseModel):
 
 
 @router.get("/recurring/candidates")
-def recurring_candidates(conn=Depends(get_conn)):
-    """過去明細から定期候補(同じ支払い元・同じ金額・似た店名で別の月に2回以上)。"""
-    return {"candidates": recurring_match.candidates(conn)}
+def recurring_candidates(sort: str = "count", conn=Depends(get_conn)):
+    """過去明細から定期候補(同じ支払い元・同じ金額・似た店名で別の月に2回以上)。sort=count(回数順)|next(次回発生日が近い順)。全件返す。"""
+    if sort not in ("count", "next"):
+        raise HTTPException(422, "sort は count か next です")
+    return {"candidates": recurring_match.candidates(conn, sort)}
+
+
+@router.get("/recurring/statements")
+def recurring_statements(q: str = "", kind: Optional[str] = None, limit: int = 30, conn=Depends(get_conn)):
+    """別名の選択用に過去明細を検索(1回だけの明細も対象。定期に紐づいていない実績のみ)。"""
+    return {"statements": recurring_match.statements(conn, q, kind, limit)}
 
 
 @router.get("/recurring/reviews")

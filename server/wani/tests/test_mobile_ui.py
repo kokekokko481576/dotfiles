@@ -58,7 +58,7 @@ def test_mobile_js_security_and_money_rules():
     js = "\n".join(l for l in read("mobile.js").splitlines() if not l.strip().startswith("//"))  # コメント行は除く
     assert "innerHTML" not in js and "outerHTML" not in js and "insertAdjacentHTML" not in js
     assert 'type="password"' not in js and "type: \"password\"" not in js
-    assert "localStorage" not in js  # 金銭・健康データや認証情報をブラウザに保存しない
+    assert all("wani.cand.sort" in l for l in js.splitlines() if "localStorage" in l)  # 金銭・健康データや認証情報をブラウザに保存しない (例外: 定期候補の並び順の設定のみ。#15)
     # 定期イベントは固定額のみ(ADR 0007)。スマホからも cost_class は固定で送る
     assert 'cost_class: "fixed"' in js
     # 書き込みは操作者を記録する(監査ログ)

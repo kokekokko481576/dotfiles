@@ -34,7 +34,7 @@ def test_mobile_tasks_structure():
     assert 'id="m-tasks"' in html and 'id="m-fab"' in html
     assert '"game"' in js and "setTab(\"game\")" in js
     assert 'body[data-tab="game"] #m-app' in css and 'body[data-tab]:not([data-tab="game"]) #tasks-app' in css
-    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v22" in sw
+    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v23" in sw
     assert "他人待ち" not in html and "Todoへの昇格待ち" in html
     # 状態変更は上限チェックを有効にして呼ぶ(警告せず自動で進めない)
     assert "check_wip: true" in js and "check_wip: true" in read("pc.js")
@@ -274,7 +274,7 @@ def test_filter_ui_wiring_pc_and_mobile():
         assert "W.loadFilter(W.defaultStorage())" in js and "saveFilter" in js and "W.presets(" in js and "W.toggleCategory(" in js
         assert 'type: "checkbox"' in js and "W.filterTasks(items, { exclude:" in js
         assert "W.scope(items, { exclude:" in js or "W.scope(items, fScope())" in js
-        assert "localStorage" not in js                                                 # 保存は task-board.js だけが行う(絞り込み設定のみ)
+        assert all("wani.cand.sort" in l for l in js.splitlines() if "localStorage" in l)  # 保存は task-board.js だけが行う(絞り込み設定のみ) (例外: 定期候補の並び順の設定のみ。#15)
     assert "m-filter" in mob and "m-check" in read("mobile.css") and re.search(r"\.m-check\s*\{[^}]*min-height:\s*44px", read("mobile.css"))
     assert "wani.taskFilter.v1" in tb and 'DEFAULT_EXCLUDE = ["バイト"]' in tb
 

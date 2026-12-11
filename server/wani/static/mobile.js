@@ -219,15 +219,26 @@ async function openMoneySheet(preset = {}) {
         if (edit) day.value = edit.day_of_month; if (pre) day.value = pre.day_of_month;
         const alias = input({ type: "text", maxlength: "600", placeholder: "例: ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ(明細に出る表記)", autocomplete: "off" });
         alias.value = ((edit && edit.aliases) || (pre && pre.aliases) || []).join("、");
+        function stmtPicker() {
+          const box = el("div", null, "m-stmt"), q = input({ type: "search", placeholder: "過去明細から選ぶ(店名・摘要で検索。1回だけの明細もOK)", autocomplete: "off" }), res = el("div", null, "m-stmt-res"); let tm = null;
+          async function run() { const r = await api(`api/money/recurring/statements?kind=${kind.value}&limit=30&q=${encodeURIComponent(q.value.trim())}`).catch(() => ({ statements: [] }));
+            if (!r.statements.length) { res.replaceChildren(el("div", "該当する過去明細がありません", "m-note")); return; }
+            res.replaceChildren(...r.statements.map((c) => { const b = el("button", null, "m-stmt-item"); b.type = "button"; b.append(el("b", c.title), el("div", `${yen(c.amount)} ${c.pay_name}(${KIND_JA[c.pay_kind] || ""}) ・${c.count}回・直近 ${c.last_date}`, "m-note"));
+              b.addEventListener("click", () => { const cur = alias.value.split(/[、,\n]/).map((x) => x.trim()).filter(Boolean); if (!cur.includes(c.title)) cur.push(c.title); alias.value = cur.join("、"); amount.value = c.amount; day.value = c.day_of_month; kind.value = c.kind;
+                const n = paySelect(accounts, kind.value, c.pay_account_id); pay.replaceChildren(...n.children); pay.value = n.value; hint.textContent = payHint(accounts, pay.value); if (!title.value.trim()) title.value = c.title;
+                res.replaceChildren(el("div", `「${c.title}」を明細表記に追加し、金額・日・支払い元/入金先を入力しました(表示名は付け直せます)`, "m-note")); }); return b; })); }
+          q.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(run, 250); }); q.addEventListener("focus", () => { if (!res.children.length) run(); });
+          box.append(q, res); return box; }
         const pay = paySelect(accounts, kind.value, edit ? (edit.card_account_id || edit.account_id) : pre ? pre.pay_account_id : ""), hint = el("div", payHint(accounts, pay.value), "m-note");
         pay.addEventListener("change", () => { hint.textContent = payHint(accounts, pay.value); });
         kind.addEventListener("change", () => { const n = paySelect(accounts, kind.value, pay.value); pay.replaceChildren(...n.children); pay.value = n.value; hint.textContent = payHint(accounts, pay.value); });
         go.textContent = edit ? "更新する" : "登録する";
         const note = el("div", "固定額のものだけ登録できます(家賃・サブスクなど)。金額が変わるものは「単発」で予定として登録してください。", "m-info");
-        f.append(note, field("種別", kind), field("内容", title), field("固定額(円)", amount), field("支払い元・入金先(銀行・カード)", pay), hint, field("毎月何日", day), field("開始日", start), field("明細表記(照合用の別名・「、」区切り)", alias), el("div", "表示名は分かりやすい名前でOK。明細表記は、取り込んだ明細と定期を照合するための別名です。", "m-note"), msg, act);
+        f.append(note, field("種別", kind), field("内容", title), field("固定額(円)", amount), field("支払い元・入金先(銀行・カード)", pay), hint, field("毎月何日", day), field("開始日", start), field("明細表記(照合用の別名・「、」区切り)", alias), stmtPicker(), el("div", "表示名は分かりやすい名前でOK。明細表記は、取り込んだ明細と定期を照合するための別名です。", "m-note"), msg, act);
         f.addEventListener("submit", (e) => { e.preventDefault(); const a = accounts.find((x) => String(x.id) === pay.value);
           if (!a) { msg.textContent = "支払い元を選んでください"; return; }
           const body = { title: title.value.trim(), amount: +amount.value, day_of_month: +day.value, start_date: start.value, aliases: alias.value.split(/[、,\n]/).map((x) => x.trim()).filter(Boolean) };
+          if (!body.aliases.length && !confirm("明細表記(別名)が未設定です。\n取り込んだ明細と照合できず、予測と実績が二重にカウントされるおそれがあります。\n(過去明細から選ぶと安全です)\n\nこのまま登録しますか?")) { msg.textContent = "明細表記を設定してから登録してください(そのまま登録も可能です)"; return; }
           if (a.kind === "card") body.card_account_id = a.id; else body.account_id = a.id;
           if (edit) { if (a.kind !== "card") body.card_account_id = null; submit("recurring/" + edit.id, body, go, msg, "PATCH"); }
           else submit("recurring", { ...body, kind: kind.value, cost_class: "fixed" }, go, msg); });
@@ -251,11 +262,12 @@ async function loadMoney() {
   try {
     const t = moneyState.tog;
     const qs = new URLSearchParams({ days: moneyState.days, include_income: t.income, include_recurring: t.recurring, include_planned: t.planned, include_reimbursement: false });
-    const [acc, cons, fc, conns, src, rec, cd, rv] = await Promise.all([api("api/money/accounts"), api("api/money/conservative"), api("api/money/forecast?" + qs), api("api/money/connections"), api("api/money/sources").catch(() => null), api("api/money/recurring").catch(() => ({ recurring: [] })), api("api/money/recurring/candidates").catch(() => ({ candidates: [] })), api("api/money/recurring/reviews").catch(() => ({ reviews: [] }))]);
+    const [acc, cons, fc, conns, src, rec, cd, rv] = await Promise.all([api("api/money/accounts"), api("api/money/conservative"), api("api/money/forecast?" + qs), api("api/money/connections"), api("api/money/sources").catch(() => null), api("api/money/recurring").catch(() => ({ recurring: [] })), api("api/money/recurring/candidates?sort=" + candSortM()).catch(() => ({ candidates: [] })), api("api/money/recurring/reviews").catch(() => ({ reviews: [] }))]);
     Object.assign(moneyState, { accounts: acc.accounts, cons, fc, conns: conns.connections, src, rec: rec.recurring, cands: cd.candidates, revs: rv.reviews, err: null, sel: null });
   } catch (e) { moneyState.err = e.message; }
   if (tab === "money") renderMoney();
 }
+const candSortM = () => { try { return localStorage.getItem("wani.cand.sort") === "next" ? "next" : "count"; } catch { return "count"; } };
 function renderMoney() {
   const p = $("m-money"), S = moneyState, kids = [];
   const head = el("div", null, "m-head"); head.append(el("h1", "お金")); const add = el("button", "＋ 登録", "m-btn"); add.type = "button"; add.addEventListener("click", () => openMoneySheet()); head.append(add); kids.push(head);
@@ -303,9 +315,13 @@ function renderMoney() {
   if (fc.accounts_min.length) { const ac = card("口座別の最低予測"); const ul = el("ul", null, "m-list"); const showSafety = fc.accounts_min.some((a) => a.safety_level > 0);
     for (const a of fc.accounts_min) { const li = el("li"); li.append(el("span", a.name + (showSafety && a.safety_level > 0 ? `(残したい ${yen(a.safety_level)})` : ""), "t"), el("span", yen(a.min_balance), "a " + (a.min_balance < 0 ? "m-neg" : ""))); ul.append(li); } ac.append(ul); kids.push(ac); }
   // 過去明細からの定期候補(同じ支払い元・金額・似た店名で別の月に2回以上)
-  if ((S.cands || []).length) { const cc = card("定期の候補(過去明細から)", `${S.cands.length}件`), ul = el("ul", null, "m-list");
-    for (const c of S.cands) { const li = el("li"), t = el("span", null, "t"); const inc = c.kind === "income"; t.append(el("div", `【${inc ? "収入" : "支出"}】${yen(c.amount)} ${inc ? "入金先" : ""}${c.pay_name}(${KIND_JA[c.pay_kind] || ""})`, inc ? "m-inc" : "m-exp"), el("div", `毎月${c.day_of_month}日ごろ・${c.count}回・直近 ${c.last_date} ・明細表記: ${c.aliases.join(" / ")}`, "m-note"));
-      const b = el("button", "登録", "m-btn ghost"); b.type = "button"; b.addEventListener("click", () => openMoneySheet({ prefill: c })); li.append(t, b); ul.append(li); } cc.append(ul); kids.push(cc); }
+  if ((S.cands || []).length) { const shown = S.candShown || 20, cc = card("定期の候補(過去明細から)", `${S.cands.length}件`), ul = el("ul", null, "m-list");
+    const sort = el("select"); sort.setAttribute("aria-label", "候補の並び順"); for (const [v, t] of [["count", "回数順"], ["next", "日程の近さ順(次回発生日)"]]) { const o = el("option", t); o.value = v; sort.append(o); }
+    sort.value = candSortM(); sort.addEventListener("change", () => { try { localStorage.setItem("wani.cand.sort", sort.value); } catch {} S.candShown = 20; loadMoney(); }); cc.append(sort);
+    for (const c of S.cands.slice(0, shown)) { const li = el("li"), t = el("span", null, "t"); const inc = c.kind === "income"; t.append(el("div", `【${inc ? "収入" : "支出"}】${yen(c.amount)} ${inc ? "入金先" : ""}${c.pay_name}(${KIND_JA[c.pay_kind] || ""})`, inc ? "m-inc" : "m-exp"), el("div", `毎月${c.day_of_month}日ごろ(次回 ${c.next_date})・${c.count}回・直近 ${c.last_date} ・明細表記: ${c.aliases.join(" / ")}`, "m-note"));
+      const b = el("button", "登録", "m-btn ghost"); b.type = "button"; b.addEventListener("click", () => openMoneySheet({ prefill: c })); li.append(t, b); ul.append(li); }
+    cc.append(ul); if (S.cands.length > shown) { const more = el("button", `もっと見る(残り${S.cands.length - shown}件)`, "m-btn ghost"); more.type = "button"; more.addEventListener("click", () => { S.candShown = shown + 20; renderMoney(); }); cc.append(more); }
+    kids.push(cc); }
   // 毎月の定期(支払い元を表示。タップで編集=現在の支払い元が選択済みで開く)
   { const rc = card("毎月の定期(固定額)", (S.rec || []).length ? `${S.rec.length}件` : null), byId = Object.fromEntries((S.accounts || []).map((a) => [a.id, a]));
     if (!(S.rec || []).length) rc.append(el("div", "登録済みの定期はありません(「＋ 登録」→「毎月(固定額)」)", "m-empty"));

@@ -168,4 +168,10 @@ body.drawer-open main.wide { margin-right:min(480px, 94vw); }
 .kind-tag { display:inline-block; padding:0 6px; border-radius:999px; font-size:11px; font-weight:700; border:1px solid var(--line); }
 .kind-tag.inc { color:#15803d; border-color:#86efac; background:#f0fdf4; } .kind-tag.exp { color:#b45309; border-color:#fcd34d; background:#fffbeb; }
 .rec-cand.income { border-left:4px solid #22c55e; } .rec-cand.expense { border-left:4px solid #f59e0b; }
+/* 候補の並び替え・件数・過去明細から別名を選ぶ(#15) */
+.cand-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; } .cand-head select { padding:4px 8px; }
+.cand-list { max-height:420px; overflow-y:auto; padding-right:4px; }
+.rec-stmt { flex-basis:100%; } .rec-stmt input { width:100%; } #rec-stmt-res { max-height:220px; overflow-y:auto; }
+.stmt-item { display:block; width:100%; text-align:left; margin:3px 0; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); cursor:pointer; font:inherit; overflow-wrap:anywhere; }
+.stmt-item:hover { border-color:var(--amber); }
 

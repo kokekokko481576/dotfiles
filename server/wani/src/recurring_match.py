@@ -11,7 +11,7 @@ import difflib
 import json
 import sqlite3
 from collections import Counter
-from datetime import timedelta
+from datetime import date, timedelta
 
 import money
 import money_repo as repo
@@ -160,7 +160,16 @@ def reviews(conn) -> list[dict]:
     return out
 
 
-def candidates(conn) -> list[dict]:
+def next_date(day_of_month: int, today: date) -> date:
+    """次回発生日(今日以降で最も近い、毎月 day_of_month 日。月末超えは月末)。"""
+    d = money.clamp_day(today.year, today.month, day_of_month)
+    if d >= today:
+        return d
+    y, m = money.add_months(today.year, today.month, 1)
+    return money.clamp_day(y, m, day_of_month)
+
+
+def candidates(conn, sort: str = "count", today: date | None = None) -> list[dict]:
     """過去明細から定期候補: 同じ支払い元(収入は入金先)・同じ金額・似た店名/摘要で、別々の月に2回以上出た支出・収入。"""
     accts = {a["id"]: a for a in repo.list_accounts(conn)}
     recs = [r for r in repo.list_recurring(conn) if r["active"]]
@@ -194,5 +203,44 @@ def candidates(conn) -> list[dict]:
                         "pay_account_id": sid, "pay_kind": src["kind"] if src else None, "pay_name": src["name"] if src else None,
                         "last_date": str(_ev_day(last)), "day_of_month": days.most_common(1)[0][0],
                         "dates": [str(_ev_day(e)) for e in es][-6:]})
-    out.sort(key=lambda c: (c["last_date"], c["count"]), reverse=True)
+    today = today or date.today()
+    for c in out:
+        c["next_date"] = str(next_date(c["day_of_month"], today))
+    if sort == "next":   # 日程の近さ順(次回発生日が近い順。同日は回数の多い順)
+        out.sort(key=lambda c: (c["next_date"], -c["count"], c["last_date"]))
+    else:                # 回数順(同数は直近の請求日が新しい順)
+        out.sort(key=lambda c: (-c["count"], _neg(c["last_date"])))
     return out
+
+
+def _neg(s: str) -> str:
+    return "".join(chr(ord("9") - (ord(ch) - ord("0"))) if ch.isdigit() else ch for ch in s)
+
+
+def statements(conn, q: str = "", kind: str | None = None, limit: int = 30) -> list[dict]:
+    """別名を選ぶための過去明細検索。1回しか出ていない明細も含む。同じ(種別・支払い元・金額・店名)は1行にまとめる。"""
+    accts = {a["id"]: a for a in repo.list_accounts(conn)}
+    nq = _norm(q)
+    rows: dict[tuple, dict] = {}
+    for e in repo.list_events(conn):
+        if e["status"] not in ("committed", "settled") or e["kind"] not in ("expense", "income") or e.get("recurring_id"):
+            continue
+        if kind and e["kind"] != kind:
+            continue
+        if e["kind"] == "income" and e.get("card_account_id"):
+            continue
+        if nq and nq not in _norm(e["title"]):
+            continue
+        kd, sid = _ev_src(e)
+        day = _ev_day(e)
+        key = (e["kind"], kd, sid, e["amount"], _norm(e["title"]))
+        r = rows.get(key)
+        if r is None:
+            src = accts.get(sid)
+            r = rows[key] = {"title": e["title"], "kind": e["kind"], "amount": e["amount"], "pay_account_id": sid,
+                             "pay_kind": src["kind"] if src else None, "pay_name": src["name"] if src else None,
+                             "count": 0, "last_date": str(day), "day_of_month": day.day}
+        r["count"] += 1
+        if str(day) >= r["last_date"]:
+            r["last_date"], r["day_of_month"], r["title"] = str(day), day.day, e["title"]
+    return sorted(rows.values(), key=lambda r: (r["last_date"], r["count"]), reverse=True)[:max(1, min(limit, 100))]

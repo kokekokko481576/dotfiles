@@ -250,3 +250,80 @@ def test_income_candidate_ui_wiring():
         js = (st / n).read_text(encoding="utf-8")
         assert 'c.kind === "income"' in js and "収入" in js
     assert "c.kind ||" in (st / "pc.js").read_text(encoding="utf-8") and "pre.kind" in (st / "mobile.js").read_text(encoding="utf-8")
+
+
+def _cand_data(client):
+    mf(client, [], balances=[{"account_key": "bankA", "as_of": "2026-12-01", "amount": 100000}])
+    tx = []
+    for m in ("2026-08", "2026-09", "2026-10", "2026-11"):          # 4回・毎月28日
+        tx.append(t("bankA", f"{m}-28", -500, "ｶｲｽｳ ﾃｽﾄ"))
+    for m in ("2026-10", "2026-11"):                                # 2回・毎月14日
+        tx.append(t("bankA", f"{m}-14", -800, "ﾁｶｲ ﾃｽﾄ"))
+    for m in ("2026-09", "2026-10", "2026-11"):                     # 3回・毎月20日(収入)
+        tx.append(t("bankA", f"{m}-20", 7000, "ｼｭｳﾆｭｳ ﾃｽﾄ"))
+    tx.append(t("bankA", "2026-11-03", -1200, "ﾋﾄﾘ ﾃｽﾄ"))           # 1回だけ(候補にはならない)
+    mf(client, tx)
+
+
+def test_candidate_sort_count_vs_next_and_next_date(client):
+    _cand_data(client)
+    f = lambda s: client.get("/api/money/recurring/candidates", params={"sort": s}).json()["candidates"]
+    assert [(c["amount"], c["count"]) for c in f("count")] == [(500, 4), (7000, 3), (800, 2)]
+    assert f("count") == client.get("/api/money/recurring/candidates").json()["candidates"]    # 既定は回数順
+    import recurring_match
+    from datetime import date
+    nx = [(c["amount"], c["next_date"]) for c in f("next")]
+    d = {a: n for a, n in nx}
+    from datetime import date as _d
+    today = _d.today()
+    assert d[800] == str(recurring_match.next_date(14, today)) and d[500] == str(recurring_match.next_date(28, today))
+    assert [x[1] for x in nx] == sorted(x[1] for x in nx)                                       # 次回が近い順
+    assert client.get("/api/money/recurring/candidates", params={"sort": "x"}).status_code == 422
+    assert recurring_match.next_date(31, date(2027, 2, 10)) == date(2027, 2, 28)
+    assert recurring_match.next_date(5, date(2026, 12, 11)) == date(2027, 1, 5) and recurring_match.next_date(11, date(2026, 12, 11)) == date(2026, 12, 11)
+
+
+def test_all_candidates_returned_beyond_20(client):
+    mf(client, [])
+    tx = []
+    for i in range(25):
+        for m in ("2026-10", "2026-11"):
+            tx.append(t("bankA", f"{m}-10", -(1000 + i), f"ﾃｽﾄﾃﾝ{chr(65 + i % 26)}{i:02d}ｺｳｻﾞ{'ﾊ' * i}"))
+    mf(client, tx)
+    assert len(client.get("/api/money/recurring/candidates").json()["candidates"]) == 25   # 上限なしで全件
+
+
+def test_statement_search_includes_single_occurrence_and_both_kinds(client):
+    _cand_data(client)
+    s = lambda **p: client.get("/api/money/recurring/statements", params=p).json()["statements"]
+    one = s(q="ﾋﾄﾘ")
+    assert len(one) == 1 and one[0]["count"] == 1 and one[0]["amount"] == 1200 and one[0]["day_of_month"] == 3 and one[0]["pay_name"] == "テスト銀行A"
+    assert {x["kind"] for x in s()} == {"expense", "income"}
+    assert all(x["kind"] == "income" for x in s(kind="income")) and s(kind="income")[0]["amount"] == 7000
+    assert s(q="存在しない") == []
+    assert s(q="ｶｲｽｳ")[0]["count"] == 4 and len(s(q="ｶｲｽｳ")) == 1                         # 同じ明細は1行にまとめる
+    # 定期に紐づいた明細は出ない
+    bank = ids(client)["テスト銀行A"]
+    mkrec(client, account_id=bank, amount=800, aliases=["ﾁｶｲ ﾃｽﾄ"], day_of_month=14)
+    mf(client, [t("bankA", "2026-12-14", -800, "ﾁｶｲ ﾃｽﾄ")])
+    assert all(x["title"] != "ﾁｶｲ ﾃｽﾄ" or x["count"] == 2 for x in s(q="ﾁｶｲ"))
+
+
+def test_picked_statement_becomes_alias_and_reconciles(client):
+    _cand_data(client)
+    bank = ids(client)["テスト銀行A"]
+    pick = client.get("/api/money/recurring/statements", params={"q": "ﾋﾄﾘ"}).json()["statements"][0]
+    rec = mkrec(client, title="分かりやすい名前", kind=pick["kind"], amount=pick["amount"], day_of_month=pick["day_of_month"],
+                account_id=pick["pay_account_id"], aliases=[pick["title"]])
+    assert rec["title"] == "分かりやすい名前" and rec["aliases"] == ["ﾋﾄﾘ ﾃｽﾄ"] and pick["pay_account_id"] == bank
+    assert mf(client, [t("bankA", "2026-12-03", -1200, "ﾋﾄﾘ ﾃｽﾄ")])["transactions"]["recurring_linked"] == 1
+
+
+def test_sort_pref_alias_picker_warning_ui_wiring():
+    from pathlib import Path
+    st = Path(__file__).resolve().parent.parent / "static"
+    pc, mo, html = (st / "pc.js").read_text(encoding="utf-8"), (st / "mobile.js").read_text(encoding="utf-8"), (st / "pc.html").read_text(encoding="utf-8")
+    for js in (pc, mo):
+        assert "wani.cand.sort" in js and "もっと見る" in js and "日程の近さ順" in js and "回数順" in js
+        assert "recurring/statements" in js and "二重にカウント" in js and "sort=" in js
+    assert 'id="rec-stmt-q"' in html and 'id="rec-stmt-res"' in html

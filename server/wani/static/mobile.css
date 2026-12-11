@@ -168,4 +168,8 @@ body.m-dragging .m-board { scroll-snap-type: none; }
 /* 定期の確認待ち(ADR 0018) */
 .m-rev { border-top: 1px solid var(--line); padding: 8px 0; } .m-rev-t { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
 .m-rev-act { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; } .m-rev-act .m-btn { width: 100%; font-size: 14px; }
+/* 候補の並び替え・過去明細から別名を選ぶ(#15) */
+.m-stmt { margin: 6px 0 10px; } .m-stmt-res { max-height: 240px; overflow-y: auto; }
+.m-stmt-item { display: block; width: 100%; text-align: left; margin: 4px 0; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: inherit; overflow-wrap: anywhere; }
 
+.m-list li > .m-btn { white-space: nowrap; flex-shrink: 0; min-width: 64px; }

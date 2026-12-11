@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ワニ博士 PC</title>
-<link rel="stylesheet" href="pc.css?v=15">
+<link rel="stylesheet" href="pc.css?v=16">
 <link rel="stylesheet" href="task-detail.css?v=2">
 <link rel="stylesheet" href="money-sync.css?v=1">
 </head>
@@ -137,6 +137,7 @@
           <label>開始日 <input name="start_date" type="date" required></label>
           <label>終了日(任意) <input name="end_date" type="date"></label>
           <label class="rec-alias">明細表記(照合用の別名・「、」区切り) <input name="aliases" placeholder="例: ﾃｽﾄﾍﾞﾝ ｺｳﾊﾞｲ(銀行・カードの明細に出る表記)"></label>
+          <div class="rec-stmt"><label>過去明細から選ぶ(1回だけの明細も検索できます。選ぶと別名・金額・日・支払い元/入金先が入ります) <input id="rec-stmt-q" type="search" placeholder="店名・摘要の一部で検索" autocomplete="off"></label><div id="rec-stmt-res"></div></div>
           <button id="rec-submit">追加</button><button type="button" id="rec-cancel" class="btn" hidden>編集をやめる</button>
           <div id="rec-hint" class="muted rec-hint"></div></form>
         <div id="rec-list"></div>
@@ -213,6 +214,6 @@
 <script src="md.js?v=1"></script>
 <script src="money-sync.js?v=1"></script>
 <script src="task-detail.js?v=2"></script>
-<script src="pc.js?v=16"></script>
+<script src="pc.js?v=17"></script>
 </body>
 </html>
