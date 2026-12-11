@@ -1,6 +1,6 @@
 # 0010. タスクUIを「列ボード + 状態遷移ボタン」に作り直し、In Progress 上限と「今日の目安」を入れる
 
-- Status: Accepted (Claude判断・本人未確認。要件・列の意味・上限数は本人指示、実装方式は Claude)
+- Status: Accepted (Claude判断・本人未確認。要件・列の意味・上限数は本人指示、実装方式は Claude)。UI操作(昇格ボタン・移動メニュー等)の部分は [ADR 0011](0011-task-board-drag-only-and-detail-peek.md) で置き換え済み
 - 日付: 2026-12-11
 - 決定者: 本人(列の意味、カテゴリ、上限 バイト3/研究3/生活・趣味2、Review 7日放置、目安を出すこと)。実装方式の詳細は Claude
 
