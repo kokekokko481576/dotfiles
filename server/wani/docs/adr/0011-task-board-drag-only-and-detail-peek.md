@@ -3,6 +3,7 @@
 - Status: Accepted (Claude判断・本人未確認。方針は本人フィードバック、スマホのドラッグ方式は Claude)
 - 日付: 2026-12-11
 - 決定者: 本人(移動ボタン不要・ドラッグ統一・Projects風・サイドピーク・カテゴリ連動カウント)。実装方式は Claude
+- 追記: スマホの操作(上部ドロップゾーン)と詳細の本文切り詰めは [ADR 0012](0012-github-detail-readonly-and-mobile-horizontal-board.md) で置き換え
 - 関係: [ADR 0010](0010-task-board-ui-wip-limits-and-daily-capacity.md) の UI 部分(昇格ボタン・移動メニュー・編集ダイアログ)を置き換える。WIP上限・目安・API は 0010 のまま
 
 ## Context

@@ -29,3 +29,4 @@ ADR にせず、コードのコメントか `docs/money-implementation.md` に�
   `Accepted (Claude判断・本人未確認)` とし、本人が不満なら変更する前提にする。
 | [0010](0010-task-board-ui-wip-limits-and-daily-capacity.md) | タスクUIを列ボード+状態遷移ボタンに作り直し、In Progress上限と「今日の目安」を入れる | Accepted (Claude判断・本人未確認) |
 | [0011](0011-task-board-drag-only-and-detail-peek.md) | タスクボードの状態変更はドラッグに統一し、詳細はサイドピークで開く(Projects寄せ) | Accepted (Claude判断・本人未確認) |
+| [0012](0012-github-detail-readonly-and-mobile-horizontal-board.md) | タスク詳細にGitHubの情報を閲覧専用で出し、スマホもPCと同じ横スクロールボードにする | Accepted (Claude判断・本人未確認) |
