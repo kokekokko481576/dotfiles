@@ -32,3 +32,4 @@ ADR にせず、コードのコメントか `docs/money-implementation.md` に�
 | [0012](0012-github-detail-readonly-and-mobile-horizontal-board.md) | タスク詳細にGitHubの情報を閲覧専用で出し、スマホもPCと同じ横スクロールボードにする | Accepted (Claude判断・本人未確認) |
 | [0013](0013-review-requested-pr-sync-to-board.md) | レビューすべきPRだけをProjectへ同期し、PRカードとPR詳細(レビュー・コミット・ファイル・チェック)をボードに出す | Accepted (Claude判断・本人未確認) |
 | [0014](0014-category-checkbox-filter-and-not-search.md) | カテゴリ絞り込みをチェックボックス式にし、検索にNOT(除外)を入れる。初期状態は「バイト以外」 | Accepted (Claude判断・本人未確認) |
+| [0015](0015-white-base-ui.md) | UIを白ベース固定にする(背景は極薄グレー、カード/列は白、境界線と影で区切る。ダークは廃止) | Accepted (Claude判断・本人未確認) |

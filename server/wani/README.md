@@ -6,6 +6,7 @@ GitHub Projects V2 連携のたまごっち風タスク管理 PWA/TWA。タス�
 ## 構成(現行)
 - バックエンド: Python 3.12 + FastAPI(`src/`)。フロントエンド: 素のHTML/CSS/JS(`static/`)
   - スマホ UI: `index.html`(ボトムタブ: ホーム / タスク / お金 / 健康 / 接続。タスクは従来の ぼうけん/リスト/マップ の 3 モード)。PC UI: `pc.html`(タスク / お金 / 睡眠 / 活動 / 接続)
+- 見た目: 白ベース固定(背景は極薄グレー、カード/列は白、境界線と影で区切る。ダークテーマなし)。配色は CSS 変数に集約([ADR 0015](docs/adr/0015-white-base-ui.md))
 - 実行時データ: `/mnt/data/ai/wani/`(コンテナ内 `/app/data`)。既存は JSON、金銭は SQLite(`wani.db`、`WANI_DB_PATH` で変更可)
 - 配信: Docker Compose(service `wani`、ポート8090、`127.0.0.1` のみ)+ Tailscale Serve(tailnet内のみ)。アプリ認証なし
 - Android: Bubblewrap の TWA(`twa/`、`tools/build_apk.sh`)
