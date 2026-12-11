@@ -69,3 +69,7 @@ button:disabled { background:transparent; color:var(--muted); border-color:var(-
 #sl-hyp { width:100%; display:block; }
 #sl-chart { width:100%; display:block; }
 .sl-tip { position:absolute; pointer-events:none; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:6px 9px; font-size:12px; box-shadow:0 2px 8px rgba(0,0,0,.2); z-index:5; white-space:nowrap; }
+
+/* ---- 活動(日別の棒グラフ) */
+.bars { position:relative; }
+.bars svg { width:100%; display:block; }

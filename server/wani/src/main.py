@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import github_tasks
 import money_api
 import sleep_api
+import activity_api
 import mood
 import store
 
@@ -601,6 +602,7 @@ app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 # 金銭API(/api/money/*)。静的ファイルの"/"マウントより前に登録する
 app.include_router(money_api.router)
 app.include_router(sleep_api.router)
+app.include_router(activity_api.router)
 
 # 最後にマウント(APIパスを食わないように)
 app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ワニ博士 PC</title>
-<link rel="stylesheet" href="pc.css?v=5">
+<link rel="stylesheet" href="pc.css?v=7">
 </head>
 <body>
 <header class="ribbon">
@@ -13,6 +13,7 @@
     <a href="#tasks" data-view="tasks" role="tab">タスク</a>
     <a href="#money" data-view="money" role="tab">お金</a>
     <a href="#sleep" data-view="sleep" role="tab">睡眠</a>
+    <a href="#activity" data-view="activity" role="tab">活動</a>
     <a href="#connections" data-view="connections" role="tab">接続</a>
   </nav>
   <!-- 画面幅に余裕があるときだけ表示(pc.css) -->
@@ -148,6 +149,29 @@
     </div>
   </section>
 
+  <!-- ======== 活動 ======== -->
+  <section class="view" id="view-activity" hidden>
+    <div class="card">
+      <h2>活動 <span class="muted" id="ac-meta"></span>
+        <select id="ac-days" style="float:right"><option value="7">7日</option><option value="14">14日</option><option value="30">30日</option></select></h2>
+      <div id="ac-off" class="banner" hidden>活動データを読めません(health-receiver が未接続)。</div>
+      <div class="sl-top">
+        <div class="sl-ring"><svg viewBox="0 0 120 120" width="150" height="150"><circle cx="60" cy="60" r="50" class="sl-track"/><circle cx="60" cy="60" r="50" class="sl-arc" id="ac-arc" style="stroke:var(--green)" transform="rotate(-90 60 60)"/></svg><div class="sl-ring-text"><div class="sl-big" id="ac-steps">—</div><div class="muted">今日の歩数</div></div></div>
+        <div class="sl-facts">
+          <div class="metric"><div class="label">活動カロリー(今日)</div><div class="value" id="ac-kcal">—</div></div>
+          <div class="metric"><div class="label">距離(今日)</div><div class="value" id="ac-dist">—</div></div>
+          <div class="metric"><div class="label">期間平均の歩数</div><div class="value" id="ac-avg-steps">—</div></div>
+          <div class="metric"><div class="label">期間平均の活動カロリー</div><div class="value" id="ac-avg-kcal">—</div></div>
+        </div>
+      </div>
+      <div class="muted" id="ac-note" style="font-size:12px"></div>
+    </div>
+    <div class="card"><h2>歩数</h2><div class="bars" id="ac-c-steps"></div></div>
+    <div class="card"><h2>活動カロリー</h2><div class="bars" id="ac-c-kcal"></div></div>
+    <div class="card"><h2>距離 <span class="muted">(km)</span></h2><div class="bars" id="ac-c-km"></div></div>
+    <div class="card"><h2>心拍 <span class="muted" id="ac-hr-meta"></span></h2><div class="bars" id="ac-c-hr"></div></div>
+  </section>
+
   <!-- ======== 接続 ======== -->
   <section class="view" id="view-connections" hidden>
     <div class="card">
@@ -158,6 +182,6 @@
     </div>
   </section>
 </main>
-<script src="pc.js?v=4"></script>
+<script src="pc.js?v=6"></script>
 </body>
 </html>

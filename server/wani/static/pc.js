@@ -23,11 +23,12 @@ function setMoney(node, n) { node.textContent = yen(n); node.className = "value 
 function fill(tbody, rows) { tbody.replaceChildren(...rows); }
 
 // ---------------- ナビゲーション(リボン)
-const VIEWS = ["tasks", "money", "sleep", "connections"];
+const VIEWS = ["tasks", "money", "sleep", "activity", "connections"];
 function show(view) {
   if (!VIEWS.includes(view)) view = "tasks";
   for (const v of VIEWS) $("view-" + v).hidden = v !== view;
   for (const a of document.querySelectorAll(".tabs a")) a.classList.toggle("active", a.dataset.view === view);
+  if (view === "activity") drawActivity();
   if (view === "sleep") { drawSleepChart(); drawHyp(); }
   if (view === "money") drawChart();   // 非表示中は幅が0のため、表示時に描き直す
 }
@@ -401,7 +402,67 @@ function showSleepTip(e, n) {
 }
 window.addEventListener("resize", () => { drawSleepChart(); drawHyp(); });
 
+// ---------------- 活動
+let act = null;
+const nf = (n) => n == null ? "—" : Math.round(n).toLocaleString("ja-JP");
+async function loadActivity() {
+  act = await api("api/activity/summary?days=" + $("ac-days").value);
+  $("ac-off").hidden = act.available; if (!act.available) return;
+  const t = act.days[act.days.length - 1], got = (k) => act.days.filter((d) => d[k] != null);
+  const avg = (k) => got(k).length ? got(k).reduce((a, d) => a + d[k], 0) / got(k).length : null;
+  $("ac-steps").textContent = nf(t.steps); $("ac-kcal").textContent = t.kcal == null ? "—" : nf(t.kcal) + " kcal";
+  $("ac-dist").textContent = t.meters == null ? "—" : (t.meters / 1000).toFixed(1) + " km";
+  $("ac-avg-steps").textContent = nf(avg("steps")); $("ac-avg-kcal").textContent = avg("kcal") == null ? "—" : nf(avg("kcal")) + " kcal";
+  $("ac-arc").style.strokeDashoffset = 314.16 * (1 - Math.min((t.steps || 0) / act.step_goal, 1));
+  $("ac-meta").textContent = `歩数の目安 ${nf(act.step_goal)}歩`;
+  $("ac-note").textContent = act.note;
+  const hrDays = act.days.filter((d) => d.hr);
+  $("ac-hr-meta").textContent = act.heart_rate_last ? `最終受信 ${act.heart_rate_last.replace("T", " ").slice(0, 16)}` : "受信なし";
+  drawActivity();
+}
+function bars(id, rows, fmt, color, opts = {}) {
+  const wrap = $(id), W = wrap.clientWidth; if (!W) return;
+  const H = 170, pl = 40, pr = 8, pt = 10, pb = 22, ns = "http://www.w3.org/2000/svg";
+  const mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const css = getComputedStyle(document.documentElement), col = (v) => css.getPropertyValue(v).trim();
+  let svg = wrap.querySelector("svg"); if (!svg) { svg = mk("svg", {}); wrap.prepend(svg); }
+  let tip = wrap.querySelector(".sl-tip"); if (!tip) { tip = el("div", null, "sl-tip"); tip.hidden = true; wrap.append(tip); }
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+  const hi = opts.range ? Math.max(...rows.map((r) => (r.v ? r.v.max : 0)), 1) : Math.max(...rows.map((r) => r.v || 0), 1);
+  const lo = opts.range ? Math.min(...rows.filter((r) => r.v).map((r) => r.v.min), hi) - 5 : 0;
+  const step = niceStep((hi - lo) / 4), top = Math.ceil(hi / step) * step, base = opts.range ? Math.floor(lo / step) * step : 0;
+  const y = (v) => H - pb - ((v - base) / (top - base || 1)) * (H - pt - pb);
+  const slot = (W - pl - pr) / rows.length, bw = Math.min(slot * 0.6, 38), kids = [];
+  for (let v = base; v <= top + 1e-9; v += step) { kids.push(mk("line", { x1: pl, x2: W - pr, y1: y(v), y2: y(v), stroke: col("--line") })); const t = mk("text", { x: pl - 5, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: col("--muted") }); t.textContent = opts.axis ? opts.axis(v) : nf(v); kids.push(t); }
+  rows.forEach((r, i) => {
+    const cx = pl + slot * (i + 0.5), d = new Date(r.date + "T00:00:00");
+    if (rows.length <= 14 || i % 2 === 0) { const lb = mk("text", { x: cx, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: col("--muted") }); lb.textContent = `${d.getMonth() + 1}/${d.getDate()}`; kids.push(lb); }
+    if (r.v != null) {
+      if (opts.range) { kids.push(mk("rect", { x: cx - bw / 2, width: bw, y: y(r.v.max), height: Math.max(y(r.v.min) - y(r.v.max), 2), rx: 4, fill: col(color) })); }
+      else kids.push(mk("rect", { x: cx - bw / 2, width: bw, y: y(r.v), height: Math.max(y(0) - y(r.v), 1), rx: 3, fill: col(color) }));
+    }
+    const hit = mk("rect", { x: cx - slot / 2, width: slot, y: pt, height: H - pt - pb, fill: "transparent" });
+    hit.addEventListener("mousemove", (e) => { const wr = wrap.getBoundingClientRect(); tip.replaceChildren(el("div", dateLabel(r.date)), el("div", r.v == null ? "記録なし" : fmt(r.v))); tip.hidden = false; tip.style.left = Math.min(e.clientX - wr.left + 12, wr.width - tip.offsetWidth - 4) + "px"; tip.style.top = Math.max(e.clientY - wr.top - tip.offsetHeight - 8, 0) + "px"; });
+    hit.addEventListener("mouseleave", () => (tip.hidden = true)); kids.push(hit);
+  });
+  svg.replaceChildren(...kids);
+}
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x || 1))), f = x / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+function drawActivity() {
+  if (!act || !act.available) return;
+  const D = act.days;
+  bars("ac-c-steps", D.map((d) => ({ date: d.date, v: d.steps })), (v) => `${nf(v)} 歩`, "--green");
+  bars("ac-c-kcal", D.map((d) => ({ date: d.date, v: d.kcal })), (v) => `${nf(v)} kcal`, "--amber");
+  bars("ac-c-km", D.map((d) => ({ date: d.date, v: d.meters == null ? null : d.meters / 1000 })), (v) => `${v.toFixed(1)} km`, "--st-light", { axis: (v) => String(Math.round(v * 10) / 10) });
+  const hrRows = D.map((d) => ({ date: d.date, v: d.hr }));
+  if (hrRows.some((r) => r.v)) bars("ac-c-hr", hrRows, (v) => `平均 ${v.avg} / 最小 ${v.min} / 最大 ${v.max} bpm`, "--red", { range: true });
+  else { $("ac-c-hr").replaceChildren(el("div", "この期間の心拍データはありません(Mi Fitness → Health Connect の心拍が止まっている可能性)。", "muted")); }
+}
+$("ac-days").addEventListener("change", () => loadActivity().catch(() => {}));
+const rzA = () => { clearTimeout(rzA.t); rzA.t = setTimeout(drawActivity, 120); }; window.addEventListener("resize", rzA);
+
 show(location.hash.slice(1));
+loadActivity().catch(() => {});
 loadSleep().catch(() => {});
 loadTasks();
 loadMoney().catch(showErr);
