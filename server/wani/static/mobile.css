@@ -144,3 +144,16 @@ a.m-card, button.m-card, .m-card.tap { display: block; text-decoration: none; co
 .m-link { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 12px; }
 .m-how summary { min-height: 36px; display: flex; align-items: center; font-size: 12px; color: var(--sub); }
 .m-back { min-height: 44px; border: none; background: transparent; color: var(--green-deep); font-size: 14px; font-weight: 700; text-align: left; padding: 0 4px; }
+
+/* ---- 長押しドラッグ(スマホ)・詳細シート */
+.m-task { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; cursor: pointer; }
+.m-task.lifted { opacity: .35; }
+.m-ghost { position: fixed; z-index: 400; pointer-events: none; opacity: .95; box-shadow: 0 8px 24px rgba(0,0,0,.35); transform: scale(1.02); margin: 0; }
+.m-dropbar { position: fixed; left: 0; right: 0; top: 0; z-index: 399; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 6px 6px; background: var(--panel); border-bottom: 2px solid var(--green); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.m-dz { min-height: 56px; border: 2px dashed var(--line); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; line-height: 1.2; text-align: center; color: var(--sub); padding: 2px; }
+.m-dz b { font-size: 11px; color: var(--ink); } .m-dz.cur { opacity: .45; } .m-dz.over { background: var(--green); border-color: var(--green-deep); border-style: solid; color: #fff; } .m-dz.over b { color: #fff; }
+body.m-dragging { overflow: hidden; }
+.m-sheet.tall { min-height: 70dvh; max-height: 92dvh; }
+.m-detail-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; max-height: 40dvh; overflow-y: auto; }
+/* 旧アプリの「朝の作戦会議」は自動で開くため、ゲーム表示以外のタブ(ボード・ホーム等)に重ならないよう隠す */
+body:not([data-tab="game"]) #plan-backdrop, body:not([data-tab="game"]) #task-sheet-backdrop { display: none !important; }

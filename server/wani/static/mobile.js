@@ -491,7 +491,7 @@ function renderTasksPage() {
   kids.push(cc);
 
   // 要対応
-  const ac = W.attentionCounts(items), at = el("div", null, "m-attn" + (TK.attention ? " on" : ""));
+  const ac = W.attentionCounts(W.scope(items, { category: TK.cat, query: TK.q })), at = el("div", null, "m-attn" + (TK.attention ? " on" : ""));
   for (const [n, label, cls] of [[ac.overdue, "期限切れ", "bad"], [ac.dueSoon, "期限間近", "warn"], [ac.staleReview, "Review放置", "warn"]]) { const b = el("button", null, "m-attn-b " + cls + (n ? "" : " zero")); b.type = "button"; b.append(el("b", String(n)), el("span", label)); b.addEventListener("click", () => { TK.attention = !TK.attention; renderTasksPage(); }); at.append(b); }
   kids.push(at);
   if (TK.attention) kids.push(el("div", "要対応のみ表示中(もう一度タップで解除)", "m-note"));
@@ -510,7 +510,7 @@ function renderTasksPage() {
   for (const col of cols) { const b = el("button", null, "m-col" + (W.same(col.status, TK.col) ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", W.same(col.status, TK.col)); b.append(el("b", String(col.items.length)), el("span", col.status)); b.addEventListener("click", () => { TK.col = col.status; renderTasksPage(); }); sw.append(b); }
   kids.push(sw);
   const cur = cols.find((x) => W.same(x.status, TK.col)) || cols[0];
-  kids.push(el("div", `${cur.status} — ${cur.hint}`, "m-note"));
+  kids.push(el("div", `${cur.status} — ${cur.hint}　※カードを長押しして上の列へドラッグで移動`, "m-note"));
   if (W.same(cur.status, "in progress")) {
     const w = el("div", null, "m-chips");
     for (const x of W.wipSummary(items, S.rules, S.categories)) { const t = el("span", `${x.category || "未分類"} ${x.count}${x.limit != null ? "/" + x.limit : ""}${x.state === "over" ? " 超過" : x.state === "full" ? " 上限" : ""}`, "m-wip " + x.state); w.append(t); }
@@ -522,19 +522,60 @@ function renderTasksPage() {
 }
 
 function taskCard(t) {
-  const c = el("article", null, "m-task" + (t.urgent ? " urgent" : t.soon ? " soon" : "") + (t.staleReview ? " stale" : ""));
-  c.append(t.url ? Object.assign(el("a", t.title, "ttl"), { href: t.url, target: "_blank", rel: "noopener" }) : el("div", t.title, "ttl"));
+  const c = el("article", null, "m-task" + (t.urgent ? " urgent" : t.soon ? " soon" : "") + (t.staleReview ? " stale" : "")); c.dataset.id = t.item_id; c.tabIndex = 0; c.setAttribute("role", "button");
+  const sub = [t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : null, t.ageText || null].filter(Boolean).join(" ・ ");
+  if (sub) c.append(el("div", sub, "m-tsub" + (t.staleReview ? " stale" : "")));
+  c.append(el("div", t.title, "ttl"));
   const meta = el("div", null, "m-tmeta");
   const k = el("span", t.category || "未分類", "m-cat" + (t.category ? "" : " none")); if (t.category) k.style.setProperty("--h", W.catHue(t.category)); meta.append(k);
   if (t.dueInfo.kind !== "none") meta.append(el("span", t.dueInfo.kind === "later" ? "期限 " + t.dueInfo.md : `${t.dueInfo.label}(${t.dueInfo.md})`, "m-due " + t.dueInfo.kind));
   if (t.staleReview) meta.append(el("span", "放置 " + t.age + "日", "m-due overdue"));
   c.append(meta);
-  const sub = [t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : null, t.ageText ? "更新 " + t.ageText : null].filter(Boolean).join(" ・ ");
-  if (sub) c.append(el("div", sub, "m-tsub" + (t.staleReview ? " stale" : "")));
-  const act = el("div", null, "m-tact"), nx = W.nextStep(t.status);
-  if (nx) { const b = el("button", nx.label, "m-btn"); b.type = "button"; b.addEventListener("click", () => moveTask(t, nx.to)); act.append(b); }
-  const more = el("button", "⋯", "m-btn ghost m-sq"); more.type = "button"; more.setAttribute("aria-label", "移動・カテゴリ・期限"); more.addEventListener("click", () => openTaskMenu(t)); act.append(more);
-  c.append(act); return c;
+  c.addEventListener("click", () => openTaskDetail(t.item_id));
+  attachLongPressDrag(c, t); return c;
+}
+
+// 長押しドラッグ: 350ms 動かさずに押し続けるとカードを持ち上げ、画面上部に出る「列ゾーン」へドロップして状態を変える。
+// 長押し前に指が動いたら通常のスクロールとして扱う。持ち上げ後は touchmove を止めてページを動かさない。
+const LONGPRESS_MS = 350, MOVE_TOL = 8;
+function attachLongPressDrag(card, t) {
+  let timer = null, sx = 0, sy = 0, drag = null;
+  const cancelTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  card.addEventListener("contextmenu", (e) => e.preventDefault());
+  card.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return; const p = e.touches[0]; sx = p.clientX; sy = p.clientY; cancelTimer();
+    timer = setTimeout(() => { timer = null; drag = beginDrag(card, t, sx, sy); }, LONGPRESS_MS);
+  }, { passive: true });
+  card.addEventListener("touchmove", (e) => {
+    const p = e.touches[0];
+    if (drag) { e.preventDefault(); drag.move(p.clientX, p.clientY); return; }
+    if (Math.abs(p.clientX - sx) > MOVE_TOL || Math.abs(p.clientY - sy) > MOVE_TOL) cancelTimer();
+  }, { passive: false });
+  const end = (e, ok) => { cancelTimer(); if (drag) { if (e.cancelable) e.preventDefault(); const d = drag; drag = null; d.finish(ok); } };
+  card.addEventListener("touchend", (e) => end(e, true), { passive: false });
+  card.addEventListener("touchcancel", (e) => end(e, false), { passive: false });
+}
+function beginDrag(card, t, x, y) {
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+  const bar = el("div", null, "m-dropbar"); bar.setAttribute("aria-hidden", "true");
+  const counts = {}; for (const x2 of TK.state.tasks) counts[W.norm(x2.status)] = (counts[W.norm(x2.status)] || 0) + 1;
+  const zones = TK.state.statuses.map((s) => { const z = el("div", null, "m-dz" + (W.same(s, t.status) ? " cur" : "")); z.dataset.status = s; z.append(el("b", s), el("span", String(counts[W.norm(s)] || 0))); bar.append(z); return z; });
+  const rect = card.getBoundingClientRect(), ghost = card.cloneNode(true); ghost.classList.add("m-ghost"); ghost.style.width = rect.width + "px"; ghost.style.left = rect.left + "px"; ghost.style.top = y - Math.min(y - rect.top, 14) + "px";
+  const dx = x - rect.left, dy = Math.min(y - rect.top, 14); // 指がカードの上端付近に来るようにして、ドロップ先のゾーンを隠さない
+  document.body.append(bar, ghost); card.classList.add("lifted"); document.body.classList.add("m-dragging");
+  let over = null;
+  const hit = (px, py) => zones.find((z) => { const r = z.getBoundingClientRect(); return px >= r.left && px <= r.right && py >= r.top - 6 && py <= r.bottom + 40; }) || null;
+  const move = (px, py) => {
+    ghost.style.left = px - dx + "px"; ghost.style.top = py - dy + "px";
+    const h = hit(px, py), z = h && !h.classList.contains("cur") ? h : null;
+    if (z !== over) { if (over) over.classList.remove("over"); over = z; if (z) z.classList.add("over"); }
+  };
+  const finish = (ok) => {
+    const target = ok && over ? over.dataset.status : null;
+    ghost.remove(); bar.remove(); card.classList.remove("lifted"); document.body.classList.remove("m-dragging");
+    if (target && !W.same(target, t.status)) moveTask(t, target);
+  };
+  move(x, y); return { move, finish };
 }
 
 async function moveTask(t, to) {
@@ -558,22 +599,27 @@ function confirmWipSheet(t, w) {
   }));
 }
 
-function openTaskMenu(t) {
+// 詳細(ほぼ全画面のシート)。カテゴリ・期限はここで編集。状態はドラッグでのみ変える
+function openTaskDetail(id) {
+  const t0 = TK.state && TK.state.tasks.find((x) => x.item_id === id); if (!t0) return;
+  const t = W.enrich(t0, new Date(), TK.state.rules);
   openSheet((sh) => {
+    sh.classList.add("tall");
     sh.append(el("div", t.title, "sheet-title"));
-    const sub = [t.status, t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : null].filter(Boolean).join(" ・ "); sh.append(el("div", sub, "m-note"));
-    sh.append(el("div", "移動", "m-sec")); const g = el("div", null, "m-movegrid");
-    for (const s of TK.state.statuses) { if (W.same(s, t.status)) continue; const b = el("button", s, "m-btn ghost"); b.type = "button"; b.addEventListener("click", () => { closeSheet(); moveTask(t, s); }); g.append(b); } sh.append(g);
+    sh.append(el("div", [t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : "ドラフト", t.status].join(" ・ "), "m-note"));
+    if (t.url) sh.append(Object.assign(el("a", "GitHubで開く ↗", "m-btn ghost m-link"), { href: t.url, target: "_blank", rel: "noopener" }));
+    sh.append(el("div", "状態: " + t.status + "(カードを長押ししてドラッグで移動)", "m-note"));
+    const upd = t.updated_at ? new Date(t.updated_at).toLocaleDateString("ja-JP") + (t.ageText ? "(" + t.ageText + ")" : "") : "—"; sh.append(el("div", "更新: " + upd, "m-note"));
     sh.append(el("div", "カテゴリ", "m-sec")); const cg = el("div", null, "m-chips");
-    for (const cn of [null, ...TK.state.categories]) cg.append(chipBtn(cn || "未分類", (t.category || null) === cn, async () => { const r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/category`, { category: cn }); closeSheet(); if (!r.ok) { TK.err = "カテゴリを変更できませんでした: " + errOf(r); } else { t.category = cn; TK.err = null; } renderTasksPage(); loadTasksPage(true); }, cn ? W.catHue(cn) : null));
+    for (const cn of [null, ...TK.state.categories]) cg.append(chipBtn(cn || "未分類", (t.category || null) === cn, async () => { const r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/category`, { category: cn }); closeSheet(); if (!r.ok) { TK.err = "カテゴリを変更できませんでした: " + errOf(r); } else { t0.category = cn; TK.err = null; } renderTasksPage(); loadTasksPage(true); }, cn ? W.catHue(cn) : null));
     sh.append(cg);
     sh.append(el("div", "期限", "m-sec")); const dr = el("div", null, "m-row"); dr.style.gap = "8px";
     const di = input({ type: "date", value: t.due || "" }); di.style.flex = "1"; di.setAttribute("aria-label", "期限");
-    const setDue = async (v) => { const r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/due`, { due: v || null }); closeSheet(); if (!r.ok) TK.err = "期限を変更できませんでした: " + errOf(r); else { t.due = v || null; TK.err = null; } renderTasksPage(); loadTasksPage(true); };
+    const setDue = async (v) => { const r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/due`, { due: v || null }); closeSheet(); if (!r.ok) TK.err = "期限を変更できませんでした: " + errOf(r); else { t0.due = v || null; TK.err = null; } renderTasksPage(); loadTasksPage(true); };
     const sv = el("button", "保存", "m-btn"); sv.type = "button"; sv.addEventListener("click", () => setDue(di.value)); dr.append(di, sv); sh.append(dr);
     const qd = el("div", null, "m-chips"); for (const [lab, n] of [["今日", 0], ["明日", 1], ["+1週", 7]]) qd.append(chipBtn(lab, false, () => setDue(dayStr(n)))); if (t.due) qd.append(chipBtn("期限をクリア", false, () => setDue(null))); sh.append(qd);
-    if (t.url) sh.append(Object.assign(el("a", "GitHubで開く ↗", "m-btn ghost m-link"), { href: t.url, target: "_blank", rel: "noopener" }));
-    const close = el("button", "とじる", "m-btn ghost"); close.type = "button"; close.style.marginTop = "10px"; close.style.width = "100%"; close.addEventListener("click", closeSheet); sh.append(close);
+    sh.append(el("div", "本文", "m-sec")); sh.append(el("div", t.body || "(本文なし)", "m-detail-body" + (t.body ? "" : " m-note")));
+    const close = el("button", "とじる", "m-btn ghost"); close.type = "button"; close.style.marginTop = "14px"; close.style.width = "100%"; close.addEventListener("click", closeSheet); sh.append(close);
   });
 }
 

@@ -52,7 +52,7 @@ function renderSummary() {
 
 // ---------------- タスク(ボード): 状態変更・クイック追加・今日の目安。共通ロジックは task-board.js
 const W = window.WaniTasks;
-const TB = { state: null, cap: null, cat: "all", q: "", attention: false };
+const TB = { state: null, cap: null, cat: "all", q: "", attention: false, sel: null };
 const NOW = () => new Date();
 async function post(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -80,7 +80,7 @@ async function loadTasks(fresh) {
     TB.state = await api("api/state" + (fresh ? "?fresh=1" : ""));
     tbMsg(TB.state.error ? "タスク取得エラー: " + TB.state.error : (TB.state.mock ? "モックデータを表示しています(GitHub未接続)" : ""), TB.state.error ? "err" : "");
     api("api/capacity").then((c) => { TB.cap = c; renderCap(); }).catch(() => { TB.cap = null; renderCap(); });
-    renderTasks();
+    renderTasks(); if (TB.sel) renderDrawer();
   } catch (e) { tbMsg("タスクを取得できません: " + e.message, "err"); }
 }
 
@@ -89,7 +89,7 @@ function renderTasks() {
   summary.tasks = { open: open.length, doing: open.filter((t) => ["in progress", "review"].includes(W.norm(t.status))).length };
   renderSummary(); renderCap();
   // 要対応のカウンタ
-  const ac = W.attentionCounts(items), at = $("tb-attn");
+  const ac = W.attentionCounts(W.scope(items, { category: TB.cat, query: TB.q })), at = $("tb-attn");
   const badge = (n, label, cls) => { const b = el("button", null, "attn " + cls + (n ? "" : " zero")); b.type = "button"; b.append(el("b", String(n)), " " + label); b.addEventListener("click", () => { TB.attention = !TB.attention; renderTasks(); }); return b; };
   at.replaceChildren(badge(ac.overdue, "期限切れ", "bad"), badge(ac.dueSoon, "期限間近", "warn"), badge(ac.staleReview, "Review放置", "warn"));
   at.classList.toggle("on", TB.attention);
@@ -125,23 +125,55 @@ function colEl(col, all, wip) {
 }
 
 function cardEl(t) {
-  const c = el("article", null, "tcard" + (t.urgent ? " urgent" : t.soon ? " soon" : "") + (t.staleReview ? " stale" : "")); c.draggable = true; c.dataset.id = t.item_id;
+  const c = el("article", null, "tcard" + (t.urgent ? " urgent" : t.soon ? " soon" : "") + (t.staleReview ? " stale" : "") + (TB.sel === t.item_id ? " sel" : "")); c.draggable = true; c.dataset.id = t.item_id; c.tabIndex = 0; c.setAttribute("role", "button");
   c.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", t.item_id); e.dataTransfer.effectAllowed = "move"; c.classList.add("dragging"); });
   c.addEventListener("dragend", () => c.classList.remove("dragging"));
-  const title = t.url ? Object.assign(el("a", t.title, "ttl"), { href: t.url, target: "_blank", rel: "noopener" }) : el("span", t.title, "ttl");
-  c.append(title);
+  c.addEventListener("click", () => openDrawer(t.item_id));
+  c.addEventListener("keydown", (e) => { if (e.key === "Enter") openDrawer(t.item_id); });
+  const sub = el("div", null, "tsub"); if (t.repoName) sub.append(el("span", t.repoName + (t.number ? " #" + t.number : ""), "repo")); if (t.ageText) sub.append(el("span", t.ageText, "age" + (t.staleReview ? " stale" : "")));
+  c.append(sub, el("span", t.title, "ttl"));
   const meta = el("div", null, "tmeta");
   if (t.category) { const k = el("span", t.category, "cat"); k.style.setProperty("--h", W.catHue(t.category)); meta.append(k); } else meta.append(el("span", "未分類", "cat none"));
   if (t.dueInfo.kind !== "none") meta.append(el("span", t.dueInfo.kind === "later" ? "期限 " + t.dueInfo.md : `${t.dueInfo.label}(${t.dueInfo.md})`, "due " + t.dueInfo.kind));
   if (t.staleReview) meta.append(el("span", "放置 " + t.age + "日", "due overdue"));
-  c.append(meta);
-  const sub = el("div", null, "tsub"); if (t.repoName) sub.append(el("span", t.repoName + (t.number ? " #" + t.number : ""), "repo")); if (t.ageText) sub.append(el("span", "更新 " + t.ageText, "age" + (t.staleReview ? " stale" : ""))); c.append(sub);
-  const act = el("div", null, "tact"); const nx = W.nextStep(t.status);
-  if (nx) { const b = el("button", nx.label, "btn primary sm"); b.type = "button"; b.addEventListener("click", () => changeStatus(t, nx.to)); act.append(b); }
-  const mv = selectOf([["", "移動…"], ...TB.state.statuses.filter((s) => !W.same(s, t.status)).map((s) => [s, s])], ""); mv.className = "mv"; mv.setAttribute("aria-label", "状態を移動");
-  mv.addEventListener("change", () => { if (mv.value) changeStatus(t, mv.value); mv.value = ""; }); act.append(mv);
-  const ed = el("button", "✎", "btn sm"); ed.type = "button"; ed.title = "カテゴリ・期限を編集"; ed.addEventListener("click", () => editTask(t)); act.append(ed);
-  c.append(act); return c;
+  c.append(meta); return c;
+}
+
+// 詳細サイドピーク(右ドロワー)。カテゴリ・期限はここで編集する。状態はドラッグでのみ変える
+function openDrawer(id) {
+  TB.sel = id; renderDrawer();
+  for (const c of document.querySelectorAll("#tb-board .tcard")) c.classList.toggle("sel", c.dataset.id === id);
+}
+function closeDrawer() { TB.sel = null; $("tb-drawer").hidden = true; document.body.classList.remove("drawer-open"); for (const c of document.querySelectorAll("#tb-board .tcard.sel")) c.classList.remove("sel"); }
+function renderDrawer() {
+  const d = $("tb-drawer"), t0 = TB.state && TB.state.tasks.find((x) => x.item_id === TB.sel);
+  if (!t0) { closeDrawer(); return; }
+  const t = W.enrich(t0, NOW(), TB.state.rules);
+  const head = el("div", null, "dr-head"); const x = el("button", "×", "btn sm"); x.type = "button"; x.setAttribute("aria-label", "閉じる"); x.addEventListener("click", closeDrawer);
+  head.append(el("span", (t.repoName ? t.repoName + (t.number ? " #" + t.number : "") : "ドラフト"), "muted"), x);
+  const h = el("h3", t.title); h.className = "dr-title";
+  const kids = [head, h];
+  if (t.url) kids.push(Object.assign(el("a", "GitHubで開く ↗", "dr-link"), { href: t.url, target: "_blank", rel: "noopener" }));
+  const row = (k, v) => { const r = el("div", null, "dr-row"); r.append(el("span", k, "dr-k")); if (typeof v === "string") r.append(el("span", v)); else r.append(v); return r; };
+  const st = el("span", t.status); st.append(el("span", "  ドラッグで移動", "muted"));
+  const cat = selectOf([["", "未分類"], ...TB.state.categories.map((c) => [c, c])], t.category || ""); cat.setAttribute("aria-label", "カテゴリ");
+  const due = Object.assign(el("input"), { type: "date", value: t.due || "" }); due.setAttribute("aria-label", "期限");
+  const clr = el("button", "クリア", "btn sm"); clr.type = "button"; const dw = el("span", null, "dr-due"); dw.append(due, clr);
+  const note = el("div", null, "muted dr-note");
+  cat.addEventListener("change", async () => {
+    const r = await post(`api/tasks/${encodeURIComponent(t.item_id)}/category`, { category: cat.value || null });
+    if (!r.ok) { tbMsg("カテゴリを変更できませんでした: " + errText(r), "err"); cat.value = t0.category || ""; return; }
+    t0.category = cat.value || null; renderTasks(); renderDrawer();
+    const w = W.wipSummary(TB.state.tasks, TB.state.rules, TB.state.categories).find((s) => s.category === t0.category && s.state === "over");
+    if (w) $("tb-drawer").querySelector(".dr-note").textContent = `注意: ${w.category} の In Progress が上限(${w.limit}件)を超えています`;
+    loadTasks(true);
+  });
+  const saveDue = async (v) => { const r = await post(`api/tasks/${encodeURIComponent(t.item_id)}/due`, { due: v || null }); if (!r.ok) { tbMsg("期限を変更できませんでした: " + errText(r), "err"); due.value = t0.due || ""; return; } t0.due = v || null; renderTasks(); renderDrawer(); loadTasks(true); };
+  due.addEventListener("change", () => saveDue(due.value)); clr.addEventListener("click", () => saveDue(null));
+  kids.push(row("状態", st), row("カテゴリ", cat), row("期限", dw), row("更新", t.updated_at ? new Date(t.updated_at).toLocaleDateString("ja-JP") + (t.ageText ? "(" + t.ageText + ")" : "") : "—"), note);
+  if (t.labels && t.labels.length) kids.push(row("ラベル", t.labels.join(", ")));
+  const body = el("div", null, "dr-body"); body.append(el("div", "本文", "dr-k")); body.append(el("div", t.body || "(本文なし)", "dr-text" + (t.body ? "" : " muted"))); kids.push(body);
+  d.replaceChildren(...kids); d.hidden = false; document.body.classList.add("drawer-open");
 }
 
 // 状態変更。In Progress 上限を超えるなら警告し、承知されない限り動かさない
@@ -156,24 +188,12 @@ async function changeStatus(t, to) {
     r = await post(`api/tasks/${encodeURIComponent(t.item_id)}/status`, { status: to, check_wip: true, force: true });
   }
   if (!r.ok) { tbMsg("状態を変更できませんでした: " + errText(r), "err"); return; }
-  t.status = r.json.task.status; t.updated_at = new Date().toISOString(); tbMsg(`「${t.title}」を ${t.status} にしました`, ""); renderTasks(); loadTasks(true);
+  t.status = r.json.task.status; t.updated_at = new Date().toISOString(); tbMsg(`「${t.title}」を ${t.status} にしました`, ""); renderTasks(); if (TB.sel) renderDrawer(); loadTasks(true);
 }
 async function confirmWip(t, w) {
   const v = await openDlg("In Progress の上限を超えます", [el("p", `「${w.category}」の In Progress は上限 ${w.limit} 件で、いま ${w.current} 件です。「${t.title}」を進めると ${w.current + 1} 件になります。`), el("p", "先に今ある In Progress を Review/Done にするか、後回しにすることをおすすめします。", "muted")],
     [{ label: "やめる", value: "cancel", cls: "primary" }, { label: "それでも進める", value: "go" }]);
   return v === "go";
-}
-
-async function editTask(t) {
-  const cat = selectOf([["", "未分類"], ...TB.state.categories.map((c) => [c, c])], t.category || ""), due = Object.assign(el("input"), { type: "date", value: t.due || "" });
-  const st = selectOf(TB.state.statuses.map((s) => [s, s]), t.status);
-  const nodes = [labeled("カテゴリ", cat), labeled("期限", due), labeled("状態", st)];
-  if (t.url) { const a = Object.assign(el("a", "GitHubで開く"), { href: t.url, target: "_blank", rel: "noopener" }); nodes.push(a); }
-  const v = await openDlg(t.title, nodes, [{ label: "保存", value: "ok", cls: "primary" }, { label: "キャンセル", value: "cancel" }]);
-  if (v !== "ok") return;
-  if ((cat.value || null) !== (t.category || null)) { const r = await post(`api/tasks/${encodeURIComponent(t.item_id)}/category`, { category: cat.value || null }); if (!r.ok) { tbMsg("カテゴリを変更できませんでした: " + errText(r), "err"); return; } t.category = cat.value || null; }
-  if ((due.value || null) !== (t.due || null)) { const r = await post(`api/tasks/${encodeURIComponent(t.item_id)}/due`, { due: due.value || null }); if (!r.ok) { tbMsg("期限を変更できませんでした: " + errText(r), "err"); return; } t.due = due.value || null; }
-  if (!W.same(st.value, t.status)) await changeStatus(t, st.value); else { renderTasks(); loadTasks(true); }
 }
 
 // クイック追加: タイトル・カテゴリ・初期列・期限だけ
@@ -213,7 +233,7 @@ function renderCap() {
 $("tb-add").addEventListener("click", () => TB.state && quickAdd());
 $("tb-refresh").addEventListener("click", () => loadTasks(true));
 $("tb-q").addEventListener("input", (e) => { TB.q = e.target.value; if (TB.state) renderTasks(); });
-document.addEventListener("keydown", (e) => { if (e.key === "/" && document.activeElement === document.body && !$("view-tasks").hidden) { e.preventDefault(); $("tb-q").focus(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("tb-drawer").hidden && !$("tb-dlg").open) closeDrawer(); if (e.key === "/" && document.activeElement === document.body && !$("view-tasks").hidden) { e.preventDefault(); $("tb-q").focus(); } });
 
 // ---------------- お金
 function opts() {

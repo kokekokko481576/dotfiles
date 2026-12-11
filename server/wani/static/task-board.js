@@ -15,6 +15,7 @@
   const hint = (status) => COLUMN_HINT[norm(status)] || "";
 
   // 昇格・完了の次の一手。Done はこれ以上進めない(戻すのは「移動」から)
+  // (UIでは使わない: 状態変更はドラッグに統一したため。ADR 0011)
   const NEXT = {
     waiting: { to: "Todo", label: "Todoへ昇格" },
     todo: { to: "In Progress", label: "着手する" },
@@ -94,6 +95,9 @@
     return current + 1 > limit ? { category: task.category, limit, current } : null;
   }
 
+  // 絞り込み(カテゴリ・検索)の範囲。要対応カウントはこの範囲で数える(要対応フィルタ自体は含めない)
+  function scope(items, f) { return filterTasks(items, { category: f && f.category, query: f && f.query, attention: false }); }
+
   function filterTasks(items, f) {
     const q = norm(f && f.query), cat = (f && f.category) || "all";
     return items.filter((t) => {
@@ -125,6 +129,6 @@
   }
 
   const api = { WORKFLOW, SIDE, norm, same, hint, nextStep, parseDay, dueInfo, ageDays, ageLabel, repoShort, enrich,
-    needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, columns, catHue };
+    needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, scope, columns, catHue };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WaniTasks = api;
 })(typeof window !== "undefined" ? window : globalThis);

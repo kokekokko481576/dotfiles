@@ -123,3 +123,29 @@ main.wide { max-width:none; padding:12px 16px; }
 .dlg-f { display:flex; flex-direction:column; gap:3px; margin:8px 0; font-size:12px; color:var(--muted); }
 .dlg-f input,.dlg-f select { font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
 .dlg-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; } .dlg-quick { display:flex; gap:6px; }
+
+/* ---- GitHub Projects 寄せ(フラット化) + 詳細ドロワー */
+.col { background:var(--card2); border-radius:8px; }
+.tcard { border-left-width:1px; border-radius:6px; padding:8px 10px; cursor:pointer; box-shadow:none; }
+.tcard:hover { border-color:var(--muted); }
+.tcard.urgent { border-color:var(--red); } .tcard.soon { border-color:var(--amber); }
+.tcard.sel { outline:2px solid #2f6feb; outline-offset:-1px; }
+.tcard .tsub { margin:0 0 3px; } .tcard .ttl { font-weight:600; }
+.tcard .tmeta { margin-top:6px; }
+.drawer { position:fixed; top:0; right:0; bottom:0; width:min(400px, 92vw); background:var(--card); border-left:1px solid var(--line); box-shadow:-6px 0 18px rgba(0,0,0,.15); padding:16px 18px; overflow-y:auto; z-index:50; }
+.drawer[hidden] { display:none; }
+body.drawer-open main.wide { margin-right:min(400px, 92vw); }
+.dr-head { display:flex; justify-content:space-between; align-items:center; font-size:13px; }
+.dr-title { margin:8px 0 6px; font-size:17px; line-height:1.4; overflow-wrap:anywhere; }
+.dr-link { font-size:13px; display:inline-block; margin-bottom:10px; }
+.dr-row { display:flex; gap:10px; align-items:center; padding:6px 0; border-top:1px solid var(--line); font-size:13px; min-height:36px; }
+.dr-k { width:64px; flex:none; color:var(--muted); font-size:12px; }
+.dr-row select, .dr-row input { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+.dr-due { display:flex; gap:6px; align-items:center; }
+.dr-note { font-size:12px; color:var(--amber); min-height:0; }
+.dr-body { border-top:1px solid var(--line); padding-top:8px; margin-top:6px; }
+.dr-text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.6; margin-top:4px; max-height:46vh; overflow-y:auto; }
+@media (max-width:900px) { body.drawer-open main.wide { margin-right:0; } }
+/* ボードは折り返さず横スクロール(GitHub Projects と同じ。ドロワー展開時も全列が同じ行に並ぶ) */
+.board { display:flex; gap:10px; overflow-x:auto; align-items:flex-start; padding-bottom:6px; }
+.board .col { flex:1 1 210px; min-width:210px; }
