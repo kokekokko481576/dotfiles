@@ -196,7 +196,7 @@ async function openMoneySheet(preset = {}) {
 
     function form() {
       const f = el("form", null, "m-form"), msg = el("div", null, "m-note");
-      const kind = select([["expense", "支出"], ["income", "収入"]], (edit && edit.kind) || preset.kind || "expense"); if (edit) kind.disabled = true;
+      const kind = select([["expense", "支出"], ["income", "収入"]], (edit && edit.kind) || (pre && pre.kind) || preset.kind || "expense"); if (edit) kind.disabled = true;
       const title = input({ type: "text", maxlength: "120", placeholder: mode === "recurring" ? "例: 家賃・サブスク" : "例: ランチ", required: "", autocomplete: "off" });
       const amount = input({ type: "number", inputmode: "numeric", min: "1", step: "1", placeholder: "円", required: "" });
       if (edit) { title.value = edit.title; amount.value = edit.amount; }
@@ -224,7 +224,7 @@ async function openMoneySheet(preset = {}) {
         kind.addEventListener("change", () => { const n = paySelect(accounts, kind.value, pay.value); pay.replaceChildren(...n.children); pay.value = n.value; hint.textContent = payHint(accounts, pay.value); });
         go.textContent = edit ? "更新する" : "登録する";
         const note = el("div", "固定額のものだけ登録できます(家賃・サブスクなど)。金額が変わるものは「単発」で予定として登録してください。", "m-info");
-        f.append(note, field("種別", kind), field("内容", title), field("固定額(円)", amount), field("支払い元(銀行・カード)", pay), hint, field("毎月何日", day), field("開始日", start), field("明細表記(照合用の別名・「、」区切り)", alias), el("div", "表示名は分かりやすい名前でOK。明細表記は、取り込んだ明細と定期を照合するための別名です。", "m-note"), msg, act);
+        f.append(note, field("種別", kind), field("内容", title), field("固定額(円)", amount), field("支払い元・入金先(銀行・カード)", pay), hint, field("毎月何日", day), field("開始日", start), field("明細表記(照合用の別名・「、」区切り)", alias), el("div", "表示名は分かりやすい名前でOK。明細表記は、取り込んだ明細と定期を照合するための別名です。", "m-note"), msg, act);
         f.addEventListener("submit", (e) => { e.preventDefault(); const a = accounts.find((x) => String(x.id) === pay.value);
           if (!a) { msg.textContent = "支払い元を選んでください"; return; }
           const body = { title: title.value.trim(), amount: +amount.value, day_of_month: +day.value, start_date: start.value, aliases: alias.value.split(/[、,\n]/).map((x) => x.trim()).filter(Boolean) };
@@ -304,7 +304,7 @@ function renderMoney() {
     for (const a of fc.accounts_min) { const li = el("li"); li.append(el("span", a.name + (showSafety && a.safety_level > 0 ? `(残したい ${yen(a.safety_level)})` : ""), "t"), el("span", yen(a.min_balance), "a " + (a.min_balance < 0 ? "m-neg" : ""))); ul.append(li); } ac.append(ul); kids.push(ac); }
   // 過去明細からの定期候補(同じ支払い元・金額・似た店名で別の月に2回以上)
   if ((S.cands || []).length) { const cc = card("定期の候補(過去明細から)", `${S.cands.length}件`), ul = el("ul", null, "m-list");
-    for (const c of S.cands) { const li = el("li"), t = el("span", null, "t"); t.append(el("div", `${yen(c.amount)} ${c.pay_name}(${KIND_JA[c.pay_kind] || ""})`), el("div", `毎月${c.day_of_month}日ごろ・${c.count}回・直近 ${c.last_date} ・明細表記: ${c.aliases.join(" / ")}`, "m-note"));
+    for (const c of S.cands) { const li = el("li"), t = el("span", null, "t"); const inc = c.kind === "income"; t.append(el("div", `【${inc ? "収入" : "支出"}】${yen(c.amount)} ${inc ? "入金先" : ""}${c.pay_name}(${KIND_JA[c.pay_kind] || ""})`, inc ? "m-inc" : "m-exp"), el("div", `毎月${c.day_of_month}日ごろ・${c.count}回・直近 ${c.last_date} ・明細表記: ${c.aliases.join(" / ")}`, "m-note"));
       const b = el("button", "登録", "m-btn ghost"); b.type = "button"; b.addEventListener("click", () => openMoneySheet({ prefill: c })); li.append(t, b); ul.append(li); } cc.append(ul); kids.push(cc); }
   // 毎月の定期(支払い元を表示。タップで編集=現在の支払い元が選択済みで開く)
   { const rc = card("毎月の定期(固定額)", (S.rec || []).length ? `${S.rec.length}件` : null), byId = Object.fromEntries((S.accounts || []).map((a) => [a.id, a]));

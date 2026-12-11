@@ -34,7 +34,7 @@ def test_mobile_tasks_structure():
     assert 'id="m-tasks"' in html and 'id="m-fab"' in html
     assert '"game"' in js and "setTab(\"game\")" in js
     assert 'body[data-tab="game"] #m-app' in css and 'body[data-tab]:not([data-tab="game"]) #tasks-app' in css
-    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v21" in sw
+    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v22" in sw
     assert "他人待ち" not in html and "Todoへの昇格待ち" in html
     # 状態変更は上限チェックを有効にして呼ぶ(警告せず自動で進めない)
     assert "check_wip: true" in js and "check_wip: true" in read("pc.js")

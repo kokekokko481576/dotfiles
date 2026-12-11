@@ -161,14 +161,14 @@ def reviews(conn) -> list[dict]:
 
 
 def candidates(conn) -> list[dict]:
-    """過去明細から定期候補: 同じ支払い元・同じ金額・似た店名で、別々の月に2回以上出た支出。"""
+    """過去明細から定期候補: 同じ支払い元(収入は入金先)・同じ金額・似た店名/摘要で、別々の月に2回以上出た支出・収入。"""
     accts = {a["id"]: a for a in repo.list_accounts(conn)}
     recs = [r for r in repo.list_recurring(conn) if r["active"]]
     groups: dict[tuple, list] = {}
-    evs = [e for e in repo.list_events(conn) if e["status"] in ("committed", "settled") and e["kind"] == "expense"
-           and not e.get("recurring_id")]
+    evs = [e for e in repo.list_events(conn) if e["status"] in ("committed", "settled") and e["kind"] in ("expense", "income")
+           and not e.get("recurring_id") and not (e["kind"] == "income" and e.get("card_account_id"))]
     for e in sorted(evs, key=lambda e: (_ev_day(e), e["id"])):
-        key = (*_ev_src(e), e["amount"])
+        key = (e["kind"], *_ev_src(e), e["amount"])
         n = _norm(e["title"])
         for cl in groups.setdefault(key, []):
             if similar(cl["norm"], n):
@@ -177,7 +177,7 @@ def candidates(conn) -> list[dict]:
         else:
             groups[key].append({"norm": n, "events": [e]})
     out = []
-    for (kind, sid, amount), cls in groups.items():
+    for (ekind, kind, sid, amount), cls in groups.items():
         for cl in cls:
             es = cl["events"]
             months = {str(_ev_day(e))[:7] for e in es}
@@ -185,12 +185,12 @@ def candidates(conn) -> list[dict]:
                 continue
             titles = Counter(e["title"] for e in es)
             names = list(dict.fromkeys(t for t, _ in titles.most_common()))
-            if any(_rec_src(r) == (kind, sid) and r["amount"] == amount and names_hit(_rec_names(r), t) for r in recs for t in names):
+            if any(_rec_src(r) == (kind, sid) and r["kind"] == ekind and r["amount"] == amount and names_hit(_rec_names(r), t) for r in recs for t in names):
                 continue  # 登録済みの定期と同じもの
             last = max(es, key=lambda e: (_ev_day(e), e["id"]))
             days = Counter(_ev_day(e).day for e in es)
             src = accts.get(sid)
-            out.append({"title": names[0], "aliases": names[:5], "amount": amount, "count": len(es),
+            out.append({"kind": ekind, "title": names[0], "aliases": names[:5], "amount": amount, "count": len(es),
                         "pay_account_id": sid, "pay_kind": src["kind"] if src else None, "pay_name": src["name"] if src else None,
                         "last_date": str(_ev_day(last)), "day_of_month": days.most_common(1)[0][0],
                         "dates": [str(_ev_day(e)) for e in es][-6:]})

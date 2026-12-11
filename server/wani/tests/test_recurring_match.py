@@ -203,3 +203,50 @@ def test_ui_wiring_candidates_aliases_and_reviews_pc_and_mobile():
         assert "recurring/candidates" in js and "recurring/reviews" in js and "resolve-recurring" in js and "aliases" in js
     assert "過去明細" in pcjs and "過去明細" in mo
     assert "prefers-color-scheme" not in rd("pc.css")
+
+
+def test_income_candidates_and_matching_and_review(client):
+    """収入の定期候補(#14): 入金先・金額・似た摘要で別月2回以上。支出候補と区別でき、照合・確認待ち・別名学習も同じ仕組み。"""
+    mf(client, [], balances=[{"account_key": "bankA", "as_of": "2026-12-01", "amount": 100000}])
+    mf(client, [
+        t("bankA", "2026-10-25", 50000, "ｼﾔｷﾕｳ ﾃｽﾄｶﾌﾞ"), t("bankA", "2026-11-25", 50000, "ｼﾔｷﾕｳ ﾃｽﾄｶﾌﾞ"),
+        t("bankA", "2026-10-10", 3000, "変動収入"), t("bankA", "2026-11-10", 3100, "変動収入"),      # 金額が違う→候補にしない
+        t("bankA", "2026-11-05", 800, "同月だけ"), t("bankA", "2026-11-06", 800, "同月だけ"),
+        t("bankA", "2026-10-02", -700, "ｼﾔｷﾕｳ ﾃｽﾄｶﾌﾞ"), t("bankA", "2026-11-02", -700, "ｼﾔｷﾕｳ ﾃｽﾄｶﾌﾞ"),  # 同じ店名でも支出は別候補
+    ])
+    cs = client.get("/api/money/recurring/candidates").json()["candidates"]
+    by = {(c["kind"], c["amount"]): c for c in cs}
+    assert set(by) == {("income", 50000), ("expense", 700)}
+    c = by[("income", 50000)]
+    assert c["count"] == 2 and c["last_date"] == "2026-11-25" and c["day_of_month"] == 25 and c["pay_name"] == "テスト銀行A" and c["pay_kind"] == "bank"
+    bank = ids(client)["テスト銀行A"]
+    rec = mkrec(client, title="給与(架空)", kind="income", amount=50000, day_of_month=25, account_id=bank, aliases=c["aliases"])
+    assert ("income", 50000) not in {(x["kind"], x["amount"]) for x in client.get("/api/money/recurring/candidates").json()["candidates"]}
+    assert any(e["title"] == "給与(架空)" and e["date"] == "2026-12-25" for e in forecast(client)["events"])
+    r = mf(client, [t("bankA", "2026-12-26", 50000, "ｼﾔｷﾕｳ ﾃｽﾄｶﾌﾞ")])["transactions"]    # 土日で1日遅れて入金
+    assert r["recurring_linked"] == 1
+    ev = next(e for e in client.get("/api/money/events").json()["events"] if e["recurring_id"] == rec["id"])
+    assert ev["kind"] == "income" and ev["recurring_period"] == "2026-12"
+    fe = forecast(client)["events"]
+    assert not any(e["title"] == "給与(架空)" and e["date"].startswith("2026-12") for e in fe)
+    assert sum(1 for e in fe if e["date"].startswith("2026-12") and e["delta_total"] == 50000) == 1
+    # 金額が違う入金・支出は照合しない
+    r = mf(client, [t("bankA", "2027-01-25", 50001, "ｼﾔｷﾕｳ ﾃｽﾄｶﾌﾞ"), t("bankA", "2027-01-25", -50000, "ｼﾔｷﾕｳ ﾃｽﾄｶﾌﾞ")])["transactions"]
+    assert r["recurring_linked"] == 0
+    # 別名が違う収入は確認待ち→選ぶと別名を学習
+    rec2 = mkrec(client, title="家賃収入(架空)", kind="income", amount=30000, day_of_month=5, account_id=bank)
+    r = mf(client, [t("bankA", "2026-12-05", 30000, "ﾔﾁﾝ ﾆｭｳｷﾝ")])["transactions"]
+    assert r["recurring_linked"] == 0 and r["recurring_review"] == 1
+    rv = client.get("/api/money/recurring/reviews").json()["reviews"]
+    assert [c["title"] for c in rv[0]["candidates"]] == ["家賃収入(架空)"]
+    client.post(f"/api/money/events/{rv[0]['event']['id']}/resolve-recurring", json={"recurring_id": rec2["id"]}, headers=H)
+    assert mf(client, [t("bankA", "2027-01-05", 30000, "ﾔﾁﾝ ﾆｭｳｷﾝ")])["transactions"]["recurring_linked"] == 1
+
+
+def test_income_candidate_ui_wiring():
+    from pathlib import Path
+    st = Path(__file__).resolve().parent.parent / "static"
+    for n in ("pc.js", "mobile.js"):
+        js = (st / n).read_text(encoding="utf-8")
+        assert 'c.kind === "income"' in js and "収入" in js
+    assert "c.kind ||" in (st / "pc.js").read_text(encoding="utf-8") and "pre.kind" in (st / "mobile.js").read_text(encoding="utf-8")
