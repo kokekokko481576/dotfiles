@@ -52,7 +52,7 @@ function renderSummary() {
 
 // ---------------- タスク(ボード): 状態変更・クイック追加・今日の目安。共通ロジックは task-board.js
 const W = window.WaniTasks;
-const TB = { state: null, cap: null, cat: "all", q: "", attention: false, sel: null };
+const TB = { state: null, cap: null, cat: "all", q: "", attention: false, sel: null, gh: null };
 const NOW = () => new Date();
 async function post(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -171,8 +171,9 @@ function renderDrawer() {
   const saveDue = async (v) => { const r = await post(`api/tasks/${encodeURIComponent(t.item_id)}/due`, { due: v || null }); if (!r.ok) { tbMsg("期限を変更できませんでした: " + errText(r), "err"); due.value = t0.due || ""; return; } t0.due = v || null; renderTasks(); renderDrawer(); loadTasks(true); };
   due.addEventListener("change", () => saveDue(due.value)); clr.addEventListener("click", () => saveDue(null));
   kids.push(row("状態", st), row("カテゴリ", cat), row("期限", dw), row("更新", t.updated_at ? new Date(t.updated_at).toLocaleDateString("ja-JP") + (t.ageText ? "(" + t.ageText + ")" : "") : "—"), note);
-  if (t.labels && t.labels.length) kids.push(row("ラベル", t.labels.join(", ")));
-  const body = el("div", null, "dr-body"); body.append(el("div", "本文", "dr-k")); body.append(el("div", t.body || "(本文なし)", "dr-text" + (t.body ? "" : " muted"))); kids.push(body);
+  // GitHub の情報(本文全文・コメント・参照・関連コミット)。同じタスクを開いている間は描画済みの要素を使い回す
+  if (!TB.gh || TB.gh.id !== t0.item_id) { const el0 = el("div"); TB.gh = { id: t0.item_id, el: el0 }; window.WaniDetail.mount(el0, t0); }
+  kids.push(TB.gh.el);
   d.replaceChildren(...kids); d.hidden = false; document.body.classList.add("drawer-open");
 }
 

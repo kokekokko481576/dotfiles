@@ -25,7 +25,7 @@ def test_pc_html_ids_used_by_pc_js_exist():
 
 
 def test_no_innerhtml_in_board_code():
-    for n in ["task-board.js", "pc.js", "mobile.js"]:
+    for n in ["task-board.js", "pc.js", "mobile.js", "md.js", "task-detail.js"]:
         assert not [l for l in code_lines(n) if "innerHTML" in l], n
 
 
@@ -34,7 +34,7 @@ def test_mobile_tasks_structure():
     assert 'id="m-tasks"' in html and 'id="m-fab"' in html
     assert '"game"' in js and "setTab(\"game\")" in js
     assert 'body[data-tab="game"] #m-app' in css and 'body[data-tab]:not([data-tab="game"]) #tasks-app' in css
-    assert "task-board.js" in sw and "wani-v15" in sw
+    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v16" in sw
     assert "他人待ち" not in html and "Todoへの昇格待ち" in html
     # 状態変更は上限チェックを有効にして呼ぶ(警告せず自動で進めない)
     assert "check_wip: true" in js and "check_wip: true" in read("pc.js")
@@ -42,7 +42,7 @@ def test_mobile_tasks_structure():
 
 def test_touch_target_rules():
     css = read("mobile.css")
-    for sel in [".m-chipbtn", ".m-col ", ".m-search", ".m-sq"]:
+    for sel in [".m-chipbtn", ".m-search", ".m-sq"]:
         assert sel in css
     assert re.search(r"\.m-chipbtn\s*\{[^}]*min-height:\s*44px", css)
     assert re.search(r"\.m-sq\s*\{[^}]*width:\s*44px", css)
@@ -95,7 +95,7 @@ def test_drag_only_no_move_buttons():
         assert "移動…" not in src and "状態を移動" not in src
     assert "openTaskMenu" not in mo and "editTask" not in pc
     assert "dragstart" in pc and "drop" in pc
-    assert "touchstart" in mo and "LONGPRESS_MS" in mo and "m-dropbar" in mo
+    assert "touchstart" in mo and "LONGPRESS_MS" in mo and "m-board" in mo and "requestAnimationFrame" in mo
     assert "check_wip: true" in pc and "check_wip: true" in mo  # ドラッグでも上限警告
 
 
@@ -107,3 +107,54 @@ def test_counts_follow_scope_and_detail_drawer():
 
 def test_legacy_plan_modal_hidden_outside_game_tab():
     assert '#plan-backdrop' in read("mobile.css") and 'body:not([data-tab="game"])' in read("mobile.css")
+
+
+def test_mobile_is_horizontal_board_like_pc():
+    mo, css = read("mobile.js"), read("mobile.css")
+    assert "m-cols" not in mo and "m-dropbar" not in mo and "m-dz" not in css      # 列切替・上部ドロップゾーンは廃止
+    assert re.search(r"\.m-board\s*\{[^}]*overflow-x:\s*auto", css) and "scroll-snap-type: x" in css
+    assert "scroll-snap-type: none" in css                                           # ドラッグ中はスナップを切る
+    assert "scrollLeft" in mo and "scrollBy" in mo                                   # 端部の自動スクロール(横=ボード/縦=ページ)
+    for i in ("md.js", "task-detail.js", "task-detail.css"):
+        assert i in read("index.html") and i in read("pc.html"), i
+    assert read("index.html").index('src="md.js') < read("index.html").index('src="task-detail.js') < read("index.html").index('src="mobile.js')
+
+
+MD_TEST = r"""
+const M = require(process.argv[2]); const out = {};
+const flat = (n) => JSON.stringify(n);
+const evil = M.parse('<script>alert(1)</script> <img src=x onerror=alert(1)> [x](javascript:alert(1)) [ok](https://example.com/a) ![i](javascript:x)', {});
+out.noRawHtmlNodes = !/"t":"(script|html|img)"/.test(flat(evil));
+const links = []; (function walk(n) { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === "object") { if (n.t === "link") links.push(n.href); Object.values(n).forEach(walk); } })(evil);
+out.links = links;
+const doc = ["# H", "", "- [x] a", "- [ ] b", "", "```js", "let a = '<b>';", "```", "", "> q", "", "| a | b |", "|---|---|", "| 1 | 2 |", "", "@bob #12 o/r#3 **b**"].join(String.fromCharCode(10));
+const p = M.parse(doc, { repo: "x/y" });
+out.types = p.map((b) => b.t);
+out.tasks = p[1].items.map((i) => i.task);
+const para = p[p.length - 1].c;
+out.mention = para.find((n) => n.t === "mention").href; out.ref = para.find((n) => n.t === "ref").href;
+out.crossRepoRef = para.filter((n) => n.t === "ref")[1].href;
+const big = "**a** ".repeat(5000); const t0 = Date.now(); M.parse(big); out.fast = Date.now() - t0 < 3000;
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node が無い")
+def test_markdown_is_safe_and_github_like(tmp_path):
+    f = tmp_path / "m.js"; f.write_text(MD_TEST, encoding="utf-8")
+    r = subprocess.run(["node", str(f), str(STATIC / "md.js")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    assert o["noRawHtmlNodes"] is True                       # HTML はノードにならず、文字として表示される
+    assert o["links"] == ["https://example.com/a"]           # javascript: は除外、http(s)のみ
+    assert o["types"] == ["h", "list", "codeblock", "quote", "table", "p"]
+    assert o["tasks"] == [True, False]
+    assert o["mention"] == "https://github.com/bob"
+    assert o["ref"] == "https://github.com/x/y/issues/12" and o["crossRepoRef"] == "https://github.com/o/r/issues/3"
+    assert o["fast"] is True
+
+
+def test_detail_pane_is_read_only_and_never_posts():
+    src = read("task-detail.js")
+    assert "method" not in src and "POST" not in src          # コメント投稿などの書き込みは入れない(閲覧のみ)
+    assert "GitHubで開く" in src and "fail(e)" in src          # 失敗時は理由を出し、GitHubへの導線を残す

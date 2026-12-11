@@ -504,21 +504,23 @@ function renderTasksPage() {
   for (const cn of S.categories) cats.append(chipBtn(cn, TK.cat === cn, () => { TK.cat = cn; renderTasksPage(); }, W.catHue(cn)));
   cats.append(chipBtn("未分類", TK.cat === "none", () => { TK.cat = "none"; renderTasksPage(); })); kids.push(cats);
 
-  // 列切替(3×2)
+  // PC と同じ6列ボード(横スクロール + スナップ)。列の見出しに件数・In Progress の上限を出す
   const filtered = W.filterTasks(items, { category: TK.cat, query: TK.q, attention: TK.attention }), cols = W.columns(filtered, S.statuses);
-  const sw = el("div", null, "m-cols");
-  for (const col of cols) { const b = el("button", null, "m-col" + (W.same(col.status, TK.col) ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", W.same(col.status, TK.col)); b.append(el("b", String(col.items.length)), el("span", col.status)); b.addEventListener("click", () => { TK.col = col.status; renderTasksPage(); }); sw.append(b); }
-  kids.push(sw);
-  const cur = cols.find((x) => W.same(x.status, TK.col)) || cols[0];
-  kids.push(el("div", `${cur.status} — ${cur.hint}　※カードを長押しして上の列へドラッグで移動`, "m-note"));
-  if (W.same(cur.status, "in progress")) {
-    const w = el("div", null, "m-chips");
-    for (const x of W.wipSummary(items, S.rules, S.categories)) { const t = el("span", `${x.category || "未分類"} ${x.count}${x.limit != null ? "/" + x.limit : ""}${x.state === "over" ? " 超過" : x.state === "full" ? " 上限" : ""}`, "m-wip " + x.state); w.append(t); }
-    kids.push(w);
+  const wip = W.wipSummary(items, S.rules, S.categories), board = el("div", null, "m-board"); board.id = "m-board";
+  for (const col of cols) {
+    const total = items.filter((t) => W.same(t.status, col.status)).length, box = el("section", null, "m-bcol"); box.dataset.status = col.status;
+    const head = el("header", null, "m-bhead"), line = el("div"); line.append(el("b", col.status), " ", el("span", col.items.length === total ? String(total) : `${col.items.length}/${total}`, "m-bcount")); head.append(line, el("div", col.hint, "m-note"));
+    if (W.same(col.status, "in progress")) { const w = el("div", null, "m-chips"); for (const x of wip) w.append(el("span", `${x.category || "未分類"} ${x.count}${x.limit != null ? "/" + x.limit : ""}${x.state === "over" ? " 超過" : x.state === "full" ? " 上限" : ""}`, "m-wip " + x.state)); head.append(w); }
+    box.append(head);
+    if (!col.items.length) box.append(el("div", TK.q || TK.cat !== "all" || TK.attention ? "該当なし" : "なし", "m-empty"));
+    for (const t of col.items) box.append(taskCard(t));
+    board.append(box);
   }
-  if (!cur.items.length) kids.push(el("div", TK.q || TK.cat !== "all" || TK.attention ? "条件に合うタスクはありません" : "この列は空です", "m-empty"));
-  for (const t of cur.items) kids.push(taskCard(t));
+  kids.push(el("div", "カードを長押ししてドラッグすると列を移せます。タップで詳細。", "m-note"), board);
+  const keepX = TK.boardX || 0;
   p.replaceChildren(...kids);
+  board.scrollLeft = keepX;
+  board.addEventListener("scroll", () => { TK.boardX = board.scrollLeft; }, { passive: true });
 }
 
 function taskCard(t) {
@@ -557,25 +559,38 @@ function attachLongPressDrag(card, t) {
 }
 function beginDrag(card, t, x, y) {
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
-  const bar = el("div", null, "m-dropbar"); bar.setAttribute("aria-hidden", "true");
-  const counts = {}; for (const x2 of TK.state.tasks) counts[W.norm(x2.status)] = (counts[W.norm(x2.status)] || 0) + 1;
-  const zones = TK.state.statuses.map((s) => { const z = el("div", null, "m-dz" + (W.same(s, t.status) ? " cur" : "")); z.dataset.status = s; z.append(el("b", s), el("span", String(counts[W.norm(s)] || 0))); bar.append(z); return z; });
-  const rect = card.getBoundingClientRect(), ghost = card.cloneNode(true); ghost.classList.add("m-ghost"); ghost.style.width = rect.width + "px"; ghost.style.left = rect.left + "px"; ghost.style.top = y - Math.min(y - rect.top, 14) + "px";
-  const dx = x - rect.left, dy = Math.min(y - rect.top, 14); // 指がカードの上端付近に来るようにして、ドロップ先のゾーンを隠さない
-  document.body.append(bar, ghost); card.classList.add("lifted"); document.body.classList.add("m-dragging");
-  let over = null;
-  const hit = (px, py) => zones.find((z) => { const r = z.getBoundingClientRect(); return px >= r.left && px <= r.right && py >= r.top - 6 && py <= r.bottom + 40; }) || null;
-  const move = (px, py) => {
-    ghost.style.left = px - dx + "px"; ghost.style.top = py - dy + "px";
-    const h = hit(px, py), z = h && !h.classList.contains("cur") ? h : null;
+  const board = $("m-board"), cols = [...board.querySelectorAll(".m-bcol")];
+  const rect = card.getBoundingClientRect(), ghost = card.cloneNode(true); ghost.classList.add("m-ghost");
+  const gw = Math.min(rect.width, 240); ghost.style.width = gw + "px";
+  const dx = Math.min(x - rect.left, gw / 2), dy = Math.min(y - rect.top, 14); // 指がカードの上端付近に来るようにする
+  const place = (px, py) => { ghost.style.left = px - dx + "px"; ghost.style.top = py - dy + "px"; };
+  place(x, y); document.body.append(ghost); card.classList.add("lifted"); document.body.classList.add("m-dragging");
+  let px = x, py = y, over = null, raf = 0;
+  const EDGE = 56, MAXV = 16;
+  const speed = (d) => Math.ceil(MAXV * Math.min(1, (EDGE - d) / EDGE));  // 端に近いほど速い
+  const highlight = () => {
+    const bt = board.getBoundingClientRect(); let z = null;
+    if (py >= bt.top - 8 && py <= bt.bottom + 8) z = cols.find((c) => { const r = c.getBoundingClientRect(); return px >= r.left && px <= r.right; }) || null;
+    if (z && W.same(z.dataset.status, t.status)) z = null;
     if (z !== over) { if (over) over.classList.remove("over"); over = z; if (z) z.classList.add("over"); }
   };
+  // 端部の自動スクロール: 左右は列ボード、上下はページ。指が動かなくても列が流れるので毎フレーム判定し直す
+  const tick = () => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (px < EDGE) board.scrollLeft -= speed(px); else if (px > vw - EDGE) board.scrollLeft += speed(vw - px);
+    if (py < EDGE + 30) window.scrollBy(0, -speed(Math.max(py - 30, 0))); else if (py > vh - EDGE - 60) window.scrollBy(0, speed(Math.max(vh - 60 - py, 0)));
+    highlight(); raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  const move = (mx, my) => { px = mx; py = my; place(mx, my); highlight(); };
   const finish = (ok) => {
+    cancelAnimationFrame(raf); highlight();
     const target = ok && over ? over.dataset.status : null;
-    ghost.remove(); bar.remove(); card.classList.remove("lifted"); document.body.classList.remove("m-dragging");
+    if (over) over.classList.remove("over");
+    ghost.remove(); card.classList.remove("lifted"); document.body.classList.remove("m-dragging");
     if (target && !W.same(target, t.status)) moveTask(t, target);
   };
-  move(x, y); return { move, finish };
+  highlight(); return { move, finish };
 }
 
 async function moveTask(t, to) {
@@ -618,7 +633,7 @@ function openTaskDetail(id) {
     const setDue = async (v) => { const r = await postJson(`api/tasks/${encodeURIComponent(t.item_id)}/due`, { due: v || null }); closeSheet(); if (!r.ok) TK.err = "期限を変更できませんでした: " + errOf(r); else { t0.due = v || null; TK.err = null; } renderTasksPage(); loadTasksPage(true); };
     const sv = el("button", "保存", "m-btn"); sv.type = "button"; sv.addEventListener("click", () => setDue(di.value)); dr.append(di, sv); sh.append(dr);
     const qd = el("div", null, "m-chips"); for (const [lab, n] of [["今日", 0], ["明日", 1], ["+1週", 7]]) qd.append(chipBtn(lab, false, () => setDue(dayStr(n)))); if (t.due) qd.append(chipBtn("期限をクリア", false, () => setDue(null))); sh.append(qd);
-    sh.append(el("div", "本文", "m-sec")); sh.append(el("div", t.body || "(本文なし)", "m-detail-body" + (t.body ? "" : " m-note")));
+    sh.append(el("div", "GitHub", "m-sec")); const gh = el("div"); sh.append(gh); window.WaniDetail.mount(gh, t0);
     const close = el("button", "とじる", "m-btn ghost"); close.type = "button"; close.style.marginTop = "14px"; close.style.width = "100%"; close.addEventListener("click", closeSheet); sh.append(close);
   });
 }

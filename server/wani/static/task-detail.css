@@ -1,0 +1,32 @@
+/* タスク詳細の GitHub 情報部分(PC ドロワー / スマホシート共通)。色は各画面の変数を流用する */
+.gh-pane { --g-fg: var(--fg, var(--ink, #222)); --g-muted: var(--muted, var(--sub, #666)); --g-line: var(--line, #ddd); --g-bg: var(--card, var(--panel, #fff)); font-size: 13px; color: var(--g-fg); }
+.gh-pane a { color: #2f6feb; overflow-wrap: anywhere; }
+.gh-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 2px; }
+.gh-state { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; color: #fff; background: #1a7f37; }
+.gh-state.gh-closed { background: #8250df; } .gh-state.gh-merged { background: #8250df; } .gh-state.gh-draft { background: #6e7781; }
+.gh-sub { color: var(--g-muted); font-size: 12px; } .gh-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; }
+.gh-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.gh-label { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--lc, var(--g-line)); color: var(--g-fg); background: color-mix(in srgb, var(--lc, transparent) 18%, transparent); }
+.gh-cm { border: 1px solid var(--g-line); border-radius: 8px; margin: 8px 0; overflow: hidden; background: var(--g-bg); }
+.gh-cm.gh-main { border-color: var(--g-muted); }
+.gh-cm-h { display: flex; gap: 8px; align-items: center; padding: 5px 10px; background: color-mix(in srgb, var(--g-muted) 12%, transparent); font-size: 12px; }
+.gh-cm-h .gh-time { margin-left: auto; } .gh-time { color: var(--g-muted); font-size: 11px; white-space: nowrap; }
+.gh-cm .md { padding: 6px 10px; } .gh-none { color: var(--g-muted); }
+.gh-h { margin: 12px 0 2px; font-size: 12px; font-weight: 700; color: var(--g-muted); }
+.gh-note { color: var(--g-muted); font-size: 12px; padding: 4px 0; }
+.gh-ev { display: flex; gap: 6px; align-items: baseline; padding: 4px 6px; font-size: 12px; color: var(--g-muted); border-left: 2px solid var(--g-line); margin: 4px 0 4px 8px; }
+.gh-ev-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gh-sha { font-family: ui-monospace, monospace; }
+.gh-refs { border: 1px solid var(--g-line); border-radius: 8px; padding: 4px 8px; margin: 8px 0; } .gh-refs summary { cursor: pointer; font-weight: 700; font-size: 12px; min-height: 28px; }
+.gh-btn { font: inherit; font-size: 12px; padding: 6px 12px; min-height: 36px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--g-bg); color: var(--g-fg); cursor: pointer; }
+.gh-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0 4px; }
+.gh-err { border: 1px solid #cf222e; color: #cf222e; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; }
+/* Markdown */
+.md { overflow-wrap: anywhere; line-height: 1.55; } .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p { margin: 6px 0; } .md .md-h { margin: 12px 0 4px; font-size: 14px; } .md ul, .md ol { margin: 4px 0; padding-left: 22px; }
+.md pre { background: color-mix(in srgb, var(--g-muted, #888) 14%, transparent); padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+.md code { font-family: ui-monospace, monospace; font-size: 12px; background: color-mix(in srgb, var(--g-muted, #888) 16%, transparent); padding: 1px 4px; border-radius: 4px; } .md pre code { background: none; padding: 0; }
+.md blockquote { margin: 6px 0; padding: 0 10px; border-left: 3px solid var(--g-line, #ddd); color: var(--g-muted, #666); }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; margin: 6px 0; } .md th, .md td { border: 1px solid var(--g-line, #ddd); padding: 3px 8px; font-size: 12px; }
+.md .md-mention { font-weight: 600; } .md hr { border: 0; border-top: 1px solid var(--g-line, #ddd); }
+.md .md-task { list-style: none; margin-left: -18px; }
