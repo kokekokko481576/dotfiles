@@ -38,3 +38,4 @@ ADR にせず、コードのコメントか `docs/money-implementation.md` に�
 | [0018](0018-recurring-candidates-and-statement-matching.md) | 定期候補を過去明細から選び、明細表記(別名)で実績と照合して二重計上を防ぐ(固定費のみ。曖昧なら確認待ち) | Accepted (Claude判断・本人未確認) |
 | [0019](0019-touch-display-dashboard-and-backlight-control.md) | タッチディスプレイ用ダッシュボードと、夜間のバックライト制御(減光/消灯・タッチ復帰)を分離して作る | Accepted (Claude判断・本人未確認) |
 | [0020](0020-setup-scripts-pc-and-server-recovery.md) | セットアップを通常PC用とサーバー復旧用に分け、冪等・dry-run・手作業の明示で整える | Accepted (Claude判断・本人未確認) |
+| [0021](0021-category-checkbox-reorder.md) | カテゴリ絞り込みのチェックボックスをハンドルでドラッグ並び替え(Pointer Events・端末ごと保存・チェックと競合しない) | Accepted (Claude判断・本人未確認) |

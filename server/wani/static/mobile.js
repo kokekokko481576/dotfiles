@@ -594,11 +594,14 @@ function renderTasksPage() {
   const apply = (ex) => { TK.exclude = ex; saveFilter(); renderTasksPage(); };
   const pre = el("div", null, "m-chips");
   for (const p of W.presets(S.categories)) pre.append(chipBtn(p.label, W.describeFilter(TK.exclude, S.categories) === p.label, () => apply(p.exclude)));
-  const grid = el("div", null, "m-checks");
-  for (const k of S.categories.concat([W.NONE])) {
+  const grid = el("div", null, "m-checks"); grid.setAttribute("aria-label", "表示するカテゴリ(⠿をドラッグで並び替え)");
+  for (const k of W.orderKeys(S.categories.concat([W.NONE]), W.loadOrder(W.defaultStorage()))) {
+    const item = el("div", null, "m-checkitem"); item.dataset.key = k;
+    const grip = el("button", "⠿", "cat-grip"); grip.type = "button"; grip.setAttribute("aria-label", (k === W.NONE ? "未分類" : k) + "の位置を変更");
     const lab = el("label", null, "m-check"), cb = input({ type: "checkbox" }); cb.checked = !TK.exclude.includes(k); cb.addEventListener("change", () => apply(W.toggleCategory(TK.exclude, k)));
-    if (k !== W.NONE) lab.style.setProperty("--h", W.catHue(k)); lab.append(cb, el("span", k === W.NONE ? "未分類" : k)); grid.append(lab);
+    if (k !== W.NONE) item.style.setProperty("--h", W.catHue(k)); lab.append(cb, el("span", k === W.NONE ? "未分類" : k)); item.append(grip, lab); grid.append(item);
   }
+  WaniCatSort.attach(grid, (order) => { W.saveOrder(W.defaultStorage(), order); renderTasksPage(); });
   det.append(pre, grid, el("div", "検索: 空白区切りはAND。NOT 語 / -語 で除外、\"a b\" で句。例: 研究 -PR", "m-note"));
   kids.push(det);
 

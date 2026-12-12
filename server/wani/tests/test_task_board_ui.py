@@ -34,7 +34,7 @@ def test_mobile_tasks_structure():
     assert 'id="m-tasks"' in html and 'id="m-fab"' in html
     assert '"game"' in js and "setTab(\"game\")" in js
     assert 'body[data-tab="game"] #m-app' in css and 'body[data-tab]:not([data-tab="game"]) #tasks-app' in css
-    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v23" in sw
+    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v24" in sw
     assert "他人待ち" not in html and "Todoへの昇格待ち" in html
     # 状態変更は上限チェックを有効にして呼ぶ(警告せず自動で進めない)
     assert "check_wip: true" in js and "check_wip: true" in read("pc.js")
@@ -307,3 +307,67 @@ def test_white_base_theme_is_fixed_and_consistent():
     # チャート/PRバッジの固定色も白で判別できる
     for fg in ("#1a7f37", "#cf222e", "#9a6700", "#3b4cc0"):
         assert ratio(fg, "#ffffff") >= 4.5, fg
+
+
+# ---- カテゴリ絞り込みの並び替え(#20) ----
+ORDER_NODE = r"""
+const W = require(process.argv[2]); const out = {};
+const keys = ["バイト", "研究", "ラボ業務", W.NONE];
+out.default = W.orderKeys(keys, []);
+out.saved = W.orderKeys(keys, ["研究", W.NONE]);                     // 部分的な保存 → 残りは元の順で後ろ
+out.stale = W.orderKeys(keys, ["消えた", "ラボ業務", "ラボ業務", 5]);  // 消えたカテゴリ・重複・不正値は無視
+out.added = W.orderKeys(keys.concat(["新規"]), ["研究", "バイト"]);   // 後から増えたカテゴリは末尾
+out.move = [W.moveKey(keys, "研究", 0), W.moveKey(keys, "バイト", 3), W.moveKey(keys, "研究", -1), W.moveKey(keys, "x", 1)];
+const mem = {}; const st = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = v; } };
+W.saveOrder(st, ["研究", "バイト"]);
+out.roundtrip = W.loadOrder(st);
+mem["wani.cat.order"] = "{壊れた"; out.broken = W.loadOrder(st); out.nostore = W.loadOrder(null);
+// 並び順は絞り込み設定(exclude/q)と別保存で、互いに影響しない
+W.saveFilter(st, { exclude: ["バイト"], q: "a" }); W.saveOrder(st, ["研究"]);
+out.filterKept = W.loadFilter(st).exclude; out.orderKept = W.loadOrder(st);
+out.presets = W.presets(["バイト", "研究"]).map((p) => p.exclude.length);
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node が無い")
+def test_category_order_pure_functions(tmp_path):
+    f = tmp_path / "o.js"
+    f.write_text(ORDER_NODE, encoding="utf-8")
+    r = subprocess.run(["node", str(f), str(STATIC / "task-board.js")], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    N = "__none__"
+    assert o["default"] == ["バイト", "研究", "ラボ業務", N]
+    assert o["saved"] == ["研究", N, "バイト", "ラボ業務"]
+    assert o["stale"] == ["ラボ業務", "バイト", "研究", N]
+    assert o["added"] == ["研究", "バイト", "ラボ業務", N, "新規"]
+    assert o["move"] == [["研究", "バイト", "ラボ業務", N], ["研究", "ラボ業務", N, "バイト"], keys_same(), keys_same()]
+    assert o["roundtrip"] == ["研究", "バイト"] and o["broken"] == [] and o["nostore"] == []
+    assert o["filterKept"] == ["バイト"] and o["orderKept"] == ["研究"]
+    assert o["presets"] == [0, 1, 2]  # 件数・プリセットは並び順に依存しない
+
+
+def keys_same():
+    return ["バイト", "研究", "ラボ業務", "__none__"]
+
+
+def test_cat_sort_wiring_and_conflict_free():
+    sort, pc, mo, pcss, mcss = read("cat-sort.js"), read("pc.js"), read("mobile.js"), read("pc.css"), read("mobile.css")
+    # ドラッグはハンドルだけで始まり、ラベル(チェック)とは別要素
+    assert 'closest(".cat-grip")' in sort and "setPointerCapture" in sort and "pointerdown" in sort
+    assert "touch-action:none" in pcss.replace(" ", "") and "touch-action:none" in mcss.replace(" ", "")
+    assert ".sorting .catcheck" in pcss and ".sorting .m-check" in mcss  # ドラッグ中はチェックを誤操作しない
+    assert "ArrowLeft" in sort and "ArrowDown" in sort  # キーボードでも並び替え可
+    for src in (pc, mo):
+        assert "WaniCatSort.attach" in src and "orderKeys" in src and "saveOrder" in src
+    # ラベルの外にハンドルを置く(ラベル内だとクリックでチェックが切り替わる)
+    assert "item.append(grip, lab)" in pc and "item.append(grip, lab)" in mo
+    assert not [l for l in code_lines("cat-sort.js") if "innerHTML" in l]
+    # 読み込み順・オフラインキャッシュ
+    for h in ("pc.html", "index.html"):
+        t = read(h)
+        assert t.index("task-board.js") < t.index("cat-sort.js") < t.index('src="pc.js' if h == "pc.html" else 'src="mobile.js')
+    assert "cat-sort.js" in read("sw.js")
+    # タスクカードのドラッグ移動(HTML5 DnD)は残っている
+    assert "dragstart" in pc and 'c.draggable = true' in pc

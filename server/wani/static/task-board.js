@@ -172,6 +172,22 @@
   function defaultStorage() { try { return root.localStorage || null; } catch (e) { return null; } }
   function saveFilter(storage, f) { if (!storage) return; try { storage.setItem(FILTER_KEY, JSON.stringify({ exclude: f.exclude, q: f.q || "" })); } catch (e) {} }
 
+  // カテゴリのチェックボックスの並び順(端末ごと = localStorage。絞り込み設定とは別キー)。
+  // 保存するのはカテゴリ名の並びだけ。後から増えたカテゴリは末尾、消えたカテゴリは無視する
+  const ORDER_KEY = "wani.cat.order";
+  function orderKeys(keys, order) {
+    const have = new Set(keys), seen = new Set(), out = [];
+    for (const k of Array.isArray(order) ? order : []) if (typeof k === "string" && have.has(k) && !seen.has(k)) { seen.add(k); out.push(k); }
+    for (const k of keys) if (!seen.has(k)) { seen.add(k); out.push(k); }
+    return out;
+  }
+  function moveKey(keys, from, to) {
+    const i = keys.indexOf(from); if (i < 0 || to < 0 || to >= keys.length || i === to) return keys.slice();
+    const a = keys.slice(); a.splice(i, 1); a.splice(to, 0, from); return a;
+  }
+  function loadOrder(storage) { try { const v = storage ? JSON.parse(storage.getItem(ORDER_KEY)) : null; return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch (e) { return []; } }
+  function saveOrder(storage, order) { if (!storage) return; try { storage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (e) {} }
+
   // 絞り込み(カテゴリ・検索)の範囲。要対応カウントはこの範囲で数える(要対応フィルタ自体は含めない)
   function scope(items, f) { return filterTasks(items, { exclude: f && f.exclude, category: f && f.category, query: f && f.query, attention: false }); }
 
@@ -228,6 +244,6 @@
 
   const api = { WORKFLOW, SIDE, norm, same, hint, nextStep, parseDay, dueInfo, ageDays, ageLabel, repoShort, enrich,
     needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, scope, columns, catHue, prBadges,
-    NONE, DEFAULT_EXCLUDE, parseQuery, matchesQuery, presets, toggleCategory, describeFilter, categoryVisible, loadFilter, saveFilter, defaultStorage, isFiltered, singleCategory };
+    NONE, DEFAULT_EXCLUDE, parseQuery, matchesQuery, presets, toggleCategory, describeFilter, categoryVisible, loadFilter, saveFilter, defaultStorage, orderKeys, moveKey, loadOrder, saveOrder, isFiltered, singleCategory };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WaniTasks = api;
 })(typeof window !== "undefined" ? window : globalThis);

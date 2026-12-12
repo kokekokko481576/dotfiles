@@ -101,11 +101,14 @@ function renderTasks() {
   const apply = (ex) => { TB.exclude = ex; saveFilter(); renderTasks(); };
   const pre = el("span", null, "tb-presets");
   for (const p of W.presets(TB.state.categories)) { const on = W.describeFilter(TB.exclude, TB.state.categories) === p.label; const b = el("button", p.label, "chipbtn" + (on ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", on); b.addEventListener("click", () => apply(p.exclude)); pre.append(b); }
-  const boxes = el("span", null, "tb-checks"); boxes.setAttribute("role", "group"); boxes.setAttribute("aria-label", "表示するカテゴリ");
-  for (const k of keys) {
+  const boxes = el("span", null, "tb-checks"); boxes.setAttribute("role", "group"); boxes.setAttribute("aria-label", "表示するカテゴリ(⠿をドラッグで並び替え)");
+  for (const k of W.orderKeys(keys, W.loadOrder(W.defaultStorage()))) {
+    const item = el("span", null, "catitem"); item.dataset.key = k;
+    const grip = el("button", "⠿", "cat-grip"); grip.type = "button"; grip.title = "ドラッグで並び替え(←→でも移動)"; grip.setAttribute("aria-label", (k === W.NONE ? "未分類" : k) + "の位置を変更");
     const lab = el("label", null, "catcheck"), cb = Object.assign(el("input"), { type: "checkbox", checked: !TB.exclude.includes(k) }); cb.addEventListener("change", () => apply(W.toggleCategory(TB.exclude, k)));
-    if (k !== W.NONE) lab.style.setProperty("--h", W.catHue(k)); lab.append(cb, el("span", k === W.NONE ? "未分類" : k)); boxes.append(lab);
+    if (k !== W.NONE) item.style.setProperty("--h", W.catHue(k)); lab.append(cb, el("span", k === W.NONE ? "未分類" : k)); item.append(grip, lab); boxes.append(item);
   }
+  WaniCatSort.attach(boxes, (order, focusKey) => { W.saveOrder(W.defaultStorage(), order); renderTasks(); if (focusKey) { const g = [...document.querySelectorAll("#tb-cats .catitem")].find((x) => x.dataset.key === focusKey); if (g) g.querySelector(".cat-grip").focus(); } });
   cats.replaceChildren(pre, boxes);
   // ボード
   const shown = W.filterTasks(items, { exclude: TB.exclude, query: TB.q, attention: TB.attention });

@@ -98,4 +98,4 @@
 - [ ] **定期候補の並び替え・過去明細から別名選択(dotfiles#15)**: 候補一覧の右上で「回数順/日程の近さ順」を切り替え(端末ごとに記憶)。20件を超えたら「もっと見る」。手打ちで定期を作るときは「過去明細から選ぶ」で検索して別名を入れる(別名が空だと二重カウントの警告が出る)
 - [ ] **タッチディスプレイ(dotfiles#17・ADR 0019)**: ①`bash server/display/install.sh --dry-run` で内容確認 → `--enable-kiosk`。②sudo手順(udevルール・`usermod -aG video`・ログインし直し)。③`python3 server/display/wani_display.py check` が「書き込み可: True」か確認。④**実機で確認**: ダッシュボードの全画面表示、タッチ操作、`wani_display.py set dim`/`off`/`on` での減光・消灯・復帰、夜間(23:00〜)の自動減光と朝(06:30)の復帰、消灯中のタッチ復帰。⑤現在**タッチパネルが認識されていない**(入力デバイスに無い)ので、タッチ対応ディスプレイの接続(HDMI+USB)を確認。夜間の時刻・減光/消灯の好みは `~/.config/wani-display/config.json`
 - [ ] **セットアップスクリプト(dotfiles#18・ADR 0020)**: サーバー初期化の前に `git status -sb`/`git log @{u}..` で未push・未コミットを確認、`server/.env` とresticパスワードをオフラインに控える(resticの保存先は同じディスク)。復旧時は `bash scripts/setup_server_recover.sh --dry-run` → 実行 → `server/guide/25_サーバー復旧手順.md` のチェックリスト
-
+- [ ] **カテゴリ絞り込みの並び替え(dotfiles#20・ADR 0021)**: 各チェックボックス左の「⠿」をドラッグして並び替え(PC=マウス、スマホ=指)。並びは端末ごとに保存され、再読み込み後も維持。**実機(Pixel 7a)で指のドラッグが引っかからないか**を確認(スマホは完全に閉じて開き直す。SWキャッシュ `wani-v24`)。⠿が小さい・長押し式の方がよい等の要望があれば指示
