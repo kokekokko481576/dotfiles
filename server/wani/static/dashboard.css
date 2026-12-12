@@ -1,0 +1,39 @@
+/* 自宅サーバーのタッチディスプレイ用ダッシュボード(白ベース。ADR 0019)。タッチ操作前提でタイルを大きく */
+:root { color-scheme: light; --bg:#f6f7f9; --fg:#1f2933; --card:#fff; --line:#dde1e6; --green:#278043; --red:#c0392b; --amber:#9a6200; --muted:#5b6772; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 18px/1.45 system-ui, "Noto Sans JP", sans-serif; display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent; user-select: none; overflow: hidden; }
+.d-top { display: flex; align-items: center; gap: 20px; padding: 10px 24px; background: var(--card); border-bottom: 1px solid var(--line); min-height: 76px; }
+.d-clock { display: flex; align-items: baseline; gap: 16px; }
+#d-time { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#d-date { font-size: 20px; color: var(--muted); }
+.d-status { margin-left: auto; font-size: 14px; color: var(--muted); } .d-status.bad { color: var(--red); font-weight: 700; }
+.d-ctl { display: flex; align-items: center; gap: 8px; }
+.d-ctl-label { font-size: 14px; color: var(--muted); margin-right: 4px; }
+.d-ctl button, .d-link { min-height: 56px; min-width: 72px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-shadow: var(--shadow); }
+.d-ctl button.on { border-color: var(--green); color: var(--green); font-weight: 700; background: #f0f9f2; }
+.d-link { color: var(--green); }
+.d-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 16px; padding: 16px 24px 20px; }
+.d-tile { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden; padding: 16px 22px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); color: inherit; text-decoration: none; }
+.d-tile:active { background: #f0f9f2; }
+.d-tile h2 { margin: 0; font-size: 20px; color: var(--muted); display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
+.d-tile h2 small { font-size: 14px; font-weight: 400; }
+.big { font-size: 60px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.big.neg, .neg { color: var(--red); } .warn { color: var(--amber); } .ok { color: var(--green); }
+.sub { font-size: 20px; color: var(--muted); }
+.row { display: flex; gap: 28px; flex-wrap: wrap; align-items: baseline; }
+.d-list { list-style: none; margin: 4px 0 0; padding: 0; overflow: hidden; }
+.d-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 22px; }
+.d-list li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-list .a { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip { display: inline-block; padding: 2px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 17px; color: var(--muted); margin-right: 6px; }
+.chip.bad { color: var(--red); border-color: #f0b3ac; } .chip.warn { color: var(--amber); border-color: #e8c978; }
+.bar { height: 18px; border-radius: 9px; background: var(--line); overflow: hidden; margin: 6px 0; } .bar > i { display: block; height: 100%; background: var(--green); border-radius: 9px; }
+.muted { color: var(--muted); }
+.d-night { position: fixed; inset: 0; z-index: 10; background: #050505; color: #4a4a4a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.d-night-time { font-size: 72px; font-variant-numeric: tabular-nums; } .d-night-hint { font-size: 18px; }
+@media (max-width: 900px), (max-height: 640px) {
+  body { font-size: 15px; overflow: auto; } .d-grid { grid-template-columns: 1fr; grid-template-rows: none; } .big { font-size: 34px; } #d-time { font-size: 32px; }
+  .d-top { flex-wrap: wrap; padding: 8px 12px; } .d-grid { padding: 10px 12px 16px; }
+}

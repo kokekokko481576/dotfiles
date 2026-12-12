@@ -1,0 +1,4 @@
+# バックライトの brightness / bl_power を video グループが書けるようにする(wani-display を一般ユーザーで動かすため)。
+# 導入: sudo cp 90-wani-backlight.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=backlight
+# 本人(kokko)を video グループに入れる: sudo usermod -aG video kokko  (反映にはログインし直しが必要)
+SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness /sys/class/backlight/%k/bl_power", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness /sys/class/backlight/%k/bl_power"

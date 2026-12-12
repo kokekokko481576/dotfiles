@@ -1,0 +1,9 @@
+{
+  "night_start": "23:00",
+  "night_end": "06:30",
+  "night_action": "dim",
+  "dim_percent": 3,
+  "day_percent": 60,
+  "wake_seconds": 180,
+  "port": 8095
+}

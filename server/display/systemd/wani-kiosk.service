@@ -1,0 +1,15 @@
+[Unit]
+Description=wani-kiosk: タッチディスプレイにダッシュボードを全画面表示(落ちたら再起動)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash %h/dotfiles/server/display/kiosk.sh
+Restart=always
+RestartSec=5
+# 異常終了を繰り返しても諦めず、ログインセッション中は復帰し続ける
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=graphical-session.target

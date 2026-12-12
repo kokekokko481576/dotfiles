@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ワニ博士 ダッシュボード</title>
+<link rel="stylesheet" href="dashboard.css?v=2">
+</head>
+<body>
+<header class="d-top">
+  <div class="d-clock"><span id="d-time">--:--</span><span id="d-date"></span></div>
+  <div class="d-status" id="d-status" aria-live="polite"></div>
+  <div class="d-ctl" id="d-ctl" hidden>
+    <span class="d-ctl-label" id="d-ctl-label"></span>
+    <button type="button" data-mode="auto">自動</button>
+    <button type="button" data-mode="on">常時点灯</button>
+    <button type="button" data-mode="dim">減光</button>
+    <button type="button" data-mode="off">消灯</button>
+  </div>
+  <a class="d-link" href="pc.html">詳細(PC画面)</a>
+</header>
+<main class="d-grid">
+  <a class="d-tile" id="t-tasks" href="pc.html#tasks" aria-label="タスク"></a>
+  <a class="d-tile" id="t-money" href="pc.html#money" aria-label="お金"></a>
+  <a class="d-tile" id="t-sleep" href="pc.html#sleep" aria-label="睡眠"></a>
+  <a class="d-tile" id="t-activity" href="pc.html#activity" aria-label="活動"></a>
+</main>
+<!-- 夜間(減光・消灯中)は暗い画面にして、タッチで一時的に戻す -->
+<div class="d-night" id="d-night" hidden role="button" tabindex="0" aria-label="タッチで表示を戻す">
+  <div class="d-night-time" id="d-night-time"></div>
+  <div class="d-night-hint">タッチで一時的に表示</div>
+</div>
+<script src="dashboard.js?v=1"></script>
+</body>
+</html>

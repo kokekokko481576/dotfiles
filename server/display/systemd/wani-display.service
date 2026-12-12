@@ -1,0 +1,11 @@
+[Unit]
+Description=wani-display: タッチディスプレイのバックライト制御(夜間の減光/消灯・朝に復帰)
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/dotfiles/server/display/wani_display.py daemon
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
