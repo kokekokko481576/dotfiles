@@ -44,6 +44,24 @@ cd ~/dotfiles
 
 ※ 既存の設定ファイルがある場合は、自動的に `.bak` としてバックアップが作成されます。
 
+### 3. 非対話・確認モード(通常のUbuntu PC用 / 自宅サーバー復旧用)
+
+どちらも `--dry-run` で「何をするか」だけ表示でき(何も変更しません)、何度実行しても同じ結果になります。
+
+```bash
+# 通常のUbuntu PC(サーバー設定は含まない)
+bash scripts/setup_pc.sh --dry-run            # 確認
+bash scripts/setup_pc.sh --yes                # 確認なしで全部入れる / --only zsh,git で一部だけ
+
+# 自宅サーバー(kokko-server-pavilion)をOS初期化後に復帰させる
+bash scripts/setup_server_recover.sh --dry-run
+bash scripts/setup_server_recover.sh          # Docker/Tailscale/ufw/systemd/wani等。--only / --skip / --list あり
+```
+
+サーバー復旧は秘密情報(`server/.env`・APIキー・resticパスワード・Tailscaleログイン)をリポジトリに持ちません。
+本人の手作業は実行の最後に一覧表示されます。手順書: [`server/guide/25_サーバー復旧手順.md`](server/guide/25_サーバー復旧手順.md)。
+タッチディスプレイ(ダッシュボード・夜間消灯)は [`server/guide/26_タッチディスプレイ.md`](server/guide/26_タッチディスプレイ.md)。
+
 ## 🤖 ROS 2 環境のセットアップ
 
 ROS 2 (Humble) 環境の構築や、別のPCへの移行には専用のスクリプトを使用します。
@@ -74,7 +92,7 @@ ROS 2 (Humble) 環境の構築や、別のPCへの移行には専用のスクリ
 
 ```text
 ~/dotfiles/
-├── install.sh             # メインインストーラー
+├── install.sh             # メインインストーラー(対話)
 ├── update_repo.sh         # 設定吸い出しスクリプト
 ├── lib/
 │   └── utils.sh           # 共通ユーティリティ関数
