@@ -4,8 +4,8 @@
 終わったらチェックを付ける。判断の背景は [adr/](adr/README.md)。
 
 ## A. 本番に反映する(コミット・デプロイ)
-2026-12-11 時点の状況: ローカルコミット済み(**push はしていない**)。本番の wani コンテナは、スマホ UI を含む最新の作業ツリーで再ビルド・再起動済み。
-- [ ] push するか決める(現状はローカルのみ)。コミットは機能ごとに分けてある(`git log --oneline` 参照: health-receiver / wani お金・睡眠 / 活動 / 睡眠・活動 docs / スマホ UI / スマホ docs)。
+2026-12-13 時点の状況: **`origin/main` へ push 済み**(38コミット、先頭 `123f7f6`)。本番の wani コンテナは最新の作業ツリーで再ビルド・再起動済み。
+- [x] push する(2026-12-13 本人OKで実施済み)。未コミットの既存変更(#19 のA〜D)は push していない。
 - [ ] **コミットしていない既存の変更が残っている**(本リストの作業とは無関係。混ぜていない):
   - `server/wani/src/main.py` の `LLM_MODEL` 既定値の変更(`gemini-2.5-flash-vertex` → `GPT-OSS:20B-ollama-thirdwave`、本人が以前から持つ変更)
   - `server/docker-compose.yml`(litellm・searxng・butler 等)、`server/ai/` `server/litellm/` `server/task-agent/` `server/plan/` `server/.env.example`、`server/searxng/`
@@ -57,8 +57,8 @@
 - [ ] **心拍の受信停止の調査**: Mi Fitness 由来の心拍が 2026-11-27 06:34 で止まっている。Mi Fitness の Health Connect 書き込み許可(心拍)、
   HC Webhook の送信対象に心拍が入っているか、を確認する。SpO2・HRV・運動セッションも未受信(同じ確認で一緒に見る)
 - [ ] **歩数の目安**: 歩数リングの 8,000 歩は仮の値(`src/activity_api.py` の `STEP_GOAL`)。変えたい値を決める
-- [ ] **活動分の push**: 活動表示はローカルコミット済み(push は A のとおり未実施)
-- [ ] **`LLM_MODEL` の未コミット変更**: A のとおり。睡眠・活動・スマホ UI のコミットには含めていない。意図したものか確認し、別コミットにするか決める
+- [x] **活動分の push**: push 済み(2026-12-13)
+- [ ] **`LLM_MODEL` の未コミット変更**: dotfiles#19 のA(Gemini廃止・ローカルLLM移行)に属する。#19 でA〜Dごとにコミットするか決める(push 済みコミットには含まれない)
 - [x] スマホ表示の要否: 本人指示でスマホ UI に実装済み([ADR 0009](adr/0009-mobile-ui-bottom-tabs-keep-legacy-task-app.md))。確認は下の G
 - [ ] ADR 0008 の確認(Claude 判断。不満があれば変更): 専用テーブルを持たず read-only で参照する方式でよいか
 
