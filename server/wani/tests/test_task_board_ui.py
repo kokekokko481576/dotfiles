@@ -34,7 +34,7 @@ def test_mobile_tasks_structure():
     assert 'id="m-tasks"' in html and 'id="m-fab"' in html
     assert '"game"' in js and "setTab(\"game\")" in js
     assert 'body[data-tab="game"] #m-app' in css and 'body[data-tab]:not([data-tab="game"]) #tasks-app' in css
-    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v24" in sw
+    assert "task-board.js" in sw and "md.js" in sw and "task-detail.js" in sw and "wani-v25" in sw
     assert "他人待ち" not in html and "Todoへの昇格待ち" in html
     # 状態変更は上限チェックを有効にして呼ぶ(警告せず自動で進めない)
     assert "check_wip: true" in js and "check_wip: true" in read("pc.js")
@@ -258,7 +258,7 @@ def test_filter_checkbox_and_not_search(tmp_path):
     c = o["cat"]
     assert c["none"] == "r1,r2,l1,n1" and c["all"] == "b1,r1,r2,l1,n1" and c["only"] == "b1" and c["uncatOff"] == "b1,r1,r2,l1"
     assert c["combo"] == "l1,n1" and c["old"] == "r1,r2"
-    assert o["presets"] == [["all", 0], ["no-baito", 1], ["only-baito", 4]]
+    assert o["presets"] == [["all", 0], ["no-baito", 1], ["only-baito", 4], ["none", 5]]
     assert o["desc"] == ["すべて", "バイト以外", "バイトのみ", "研究・生活・趣味・ロボコン運営・未分類のみ".replace("研究・生活・趣味・ロボコン運営・未分類のみ", "バイト・研究以外"), "バイトのみ"]
     assert o["toggle"] == [[], ["研究"]]
     assert o["cnt"] == [3, 2, 1]                                                       # 期限切れ件数がカテゴリ・検索に連動
@@ -345,7 +345,7 @@ def test_category_order_pure_functions(tmp_path):
     assert o["move"] == [["研究", "バイト", "ラボ業務", N], ["研究", "ラボ業務", N, "バイト"], keys_same(), keys_same()]
     assert o["roundtrip"] == ["研究", "バイト"] and o["broken"] == [] and o["nostore"] == []
     assert o["filterKept"] == ["バイト"] and o["orderKept"] == ["研究"]
-    assert o["presets"] == [0, 1, 2]  # 件数・プリセットは並び順に依存しない
+    assert o["presets"] == [0, 1, 2, 3]  # 件数・プリセットは並び順に依存しない
 
 
 def keys_same():
@@ -371,3 +371,57 @@ def test_cat_sort_wiring_and_conflict_free():
     assert "cat-sort.js" in read("sw.js")
     # タスクカードのドラッグ移動(HTML5 DnD)は残っている
     assert "dragstart" in pc and 'c.draggable = true' in pc
+
+
+# ---- 全選択解除(#21) ----
+CLEAR_NODE = r"""
+const W = require(process.argv[2]); const out = {};
+const cats = ["バイト", "研究", "生活・趣味"];
+const mk = (id, c) => W.enrich({ item_id: id, title: id, status: "Todo", category: c, updated_at: "2026-12-12T00:00:00Z" }, new Date(2026, 11, 13), { wip_limits: {} });
+const items = [mk("a", "バイト"), mk("b", "研究"), mk("c", null), mk("d", "生活・趣味")];
+const clear = W.presets(cats).find((p) => p.key === "none").exclude;
+out.clearEx = clear;
+out.allHidden = [W.allHidden(clear, cats), W.allHidden([], cats), W.allHidden(["バイト"], cats), W.allHidden(clear.slice(1), cats)];
+out.shownAfterClear = W.filterTasks(items, { exclude: clear }).length;
+// 全解除 → 1つだけチェック(=その1つだけ除外から外す)
+const one = W.toggleCategory(clear, "研究");
+out.one = W.filterTasks(items, { exclude: one }).map((t) => t.item_id);
+out.oneDesc = W.describeFilter(one, cats);
+out.clearDesc = W.describeFilter(clear, cats);
+out.single = W.singleCategory(one, cats);
+// 全解除でも要対応カウントは0、他のプリセットへ戻れる
+out.cnt = W.attentionCounts(W.scope(items, { exclude: clear })).overdue;
+out.back = W.presets(cats).map((p) => W.filterTasks(items, { exclude: p.exclude }).length);
+// 並び順は全解除と独立
+out.order = W.orderKeys(cats.concat([W.NONE]), ["研究"]);
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node が無い")
+def test_clear_all_categories(tmp_path):
+    f = tmp_path / "c.js"
+    f.write_text(CLEAR_NODE, encoding="utf-8")
+    r = subprocess.run(["node", str(f), str(STATIC / "task-board.js")], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    assert sorted(o["clearEx"]) == sorted(["バイト", "研究", "生活・趣味", "__none__"])
+    assert o["allHidden"] == [True, False, False, False]
+    assert o["shownAfterClear"] == 0
+    assert o["one"] == ["b"] and o["oneDesc"] == "研究のみ" and o["single"] == "研究"
+    assert o["clearDesc"] == "すべて解除"
+    assert o["cnt"] == 0
+    assert o["back"] == [4, 3, 1, 0]  # すべて / バイト以外 / バイトのみ / すべて解除
+    assert o["order"][0] == "研究"
+
+
+def test_clear_all_ui_wiring():
+    pc, mo, pcss, mcss = read("pc.js"), read("mobile.js"), read("pc.css"), read("mobile.css")
+    # プリセット行に出る(PC・スマホ共通ループ)ので、チェック/ドラッグ並び替えとは別要素
+    assert "W.presets(" in pc and "W.presets(" in mo
+    # 全解除時の説明(何も出ない理由)
+    assert "W.allHidden(" in pc and "W.allHidden(" in mo
+    assert "すべてのカテゴリが非表示です" in pc and "すべてのカテゴリが非表示です" in mo
+    assert "tb-none-note" in pcss and "m-none-note" in mcss
+    # #20 のハンドル・#8 のカードDnDは残っている
+    assert "WaniCatSort.attach" in pc and "WaniCatSort.attach" in mo and "dragstart" in pc

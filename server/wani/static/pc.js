@@ -109,7 +109,8 @@ function renderTasks() {
     if (k !== W.NONE) item.style.setProperty("--h", W.catHue(k)); lab.append(cb, el("span", k === W.NONE ? "未分類" : k)); item.append(grip, lab); boxes.append(item);
   }
   WaniCatSort.attach(boxes, (order, focusKey) => { W.saveOrder(W.defaultStorage(), order); renderTasks(); if (focusKey) { const g = [...document.querySelectorAll("#tb-cats .catitem")].find((x) => x.dataset.key === focusKey); if (g) g.querySelector(".cat-grip").focus(); } });
-  cats.replaceChildren(pre, boxes);
+  const none = W.allHidden(TB.exclude, TB.state.categories) ? el("span", "すべてのカテゴリが非表示です。見たいカテゴリにチェックを入れてください(「すべて」で全表示)", "tb-none-note") : null; if (none) none.setAttribute("role", "status");
+  cats.replaceChildren(...[pre, boxes, none].filter(Boolean));
   // ボード
   const shown = W.filterTasks(items, { exclude: TB.exclude, query: TB.q, attention: TB.attention });
   const keep = {}; for (const c of document.querySelectorAll("#tb-board .col-body")) keep[c.dataset.status] = c.scrollTop;

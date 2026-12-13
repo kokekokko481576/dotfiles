@@ -25,7 +25,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 - 定期の候補(過去明細から)と明細照合(別名・確認待ち): [ADR 0018](docs/adr/0018-recurring-candidates-and-statement-matching.md)、関連 issue: dotfiles#13
 - [口座連携(MF同期・CSV取り込み)](docs/money-sync.md) — Muse向けの同期API仕様・CSV。関連 issue: dotfiles#10 / #11
 - [スマホUI 実装メモ](docs/mobile-ui.md) — ボトムタブ構成、使うAPI、確認結果、残課題(設計判断は [ADR 0009](docs/adr/0009-mobile-ui-bottom-tabs-keep-legacy-task-app.md))
-- [タスクボード 実装メモ](docs/task-board.md) — 列の意味・上限・目安の計算・レビュー依頼PRの同期・絞り込み(チェックボックス/NOT検索)・API・確認結果(設計判断は [ADR 0010](docs/adr/0010-task-board-ui-wip-limits-and-daily-capacity.md)・[ADR 0011](docs/adr/0011-task-board-drag-only-and-detail-peek.md)・[ADR 0012](docs/adr/0012-github-detail-readonly-and-mobile-horizontal-board.md)・[ADR 0013](docs/adr/0013-review-requested-pr-sync-to-board.md)・[ADR 0014](docs/adr/0014-category-checkbox-filter-and-not-search.md)・[ADR 0021](docs/adr/0021-category-checkbox-reorder.md))
+- [タスクボード 実装メモ](docs/task-board.md) — 列の意味・上限・目安の計算・レビュー依頼PRの同期・絞り込み(チェックボックス/NOT検索)・API・確認結果(設計判断は [ADR 0010](docs/adr/0010-task-board-ui-wip-limits-and-daily-capacity.md)・[ADR 0011](docs/adr/0011-task-board-drag-only-and-detail-peek.md)・[ADR 0012](docs/adr/0012-github-detail-readonly-and-mobile-horizontal-board.md)・[ADR 0013](docs/adr/0013-review-requested-pr-sync-to-board.md)・[ADR 0014](docs/adr/0014-category-checkbox-filter-and-not-search.md)・[ADR 0021](docs/adr/0021-category-checkbox-reorder.md)・[ADR 0022](docs/adr/0022-category-clear-all-preset.md))
 - [睡眠・活動表示 実装メモ](docs/health-display.md) — データの流れ、API、計算方法、残課題(設計判断は [ADR 0008](docs/adr/0008-health-data-read-only-from-health-receiver-sqlite.md))
 - [ADR 一覧(設計判断の記録)](docs/adr/README.md)
 - [本人作業リスト](docs/user-actions.md) — 認証・実データ入力・本番反映など、本人だけができる作業

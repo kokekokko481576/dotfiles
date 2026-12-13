@@ -604,6 +604,7 @@ function renderTasksPage() {
   WaniCatSort.attach(grid, (order) => { W.saveOrder(W.defaultStorage(), order); renderTasksPage(); });
   det.append(pre, grid, el("div", "検索: 空白区切りはAND。NOT 語 / -語 で除外、\"a b\" で句。例: 研究 -PR", "m-note"));
   kids.push(det);
+  if (W.allHidden(TK.exclude, S.categories)) { const n = el("div", "すべてのカテゴリが非表示です。「カテゴリ」を開いて見たいカテゴリにチェックを入れてください(「すべて」で全表示)", "m-none-note"); n.setAttribute("role", "status"); kids.push(n); }
 
   // PC と同じ6列ボード(横スクロール + スナップ)。列の見出しに件数・In Progress の上限を出す
   const filtered = W.filterTasks(items, { exclude: TK.exclude, query: TK.q, attention: TK.attention }), cols = W.columns(filtered, S.statuses);

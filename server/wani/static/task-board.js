@@ -147,6 +147,7 @@
       { key: "all", label: "すべて", exclude: [] },
       { key: "no-baito", label: "バイト以外", exclude: ["バイト"] },
       { key: "only-baito", label: "バイトのみ", exclude: keys.filter((k) => k !== "バイト") },
+      { key: "none", label: "すべて解除", exclude: keys.slice() }, // 全解除 → 見たい1カテゴリだけチェックする(#21)
     ];
   }
   function toggleCategory(exclude, key) { return exclude.includes(key) ? exclude.filter((k) => k !== key) : exclude.concat([key]); }
@@ -159,6 +160,8 @@
     if (!shown.length) return "表示なし";
     return shown.length <= 2 ? shown.map(nm).join("・") + "のみ" : ex.map(nm).join("・") + "以外";
   }
+  // すべてのカテゴリが非表示か(ボードが空になる理由を伝えるのに使う)
+  function allHidden(exclude, categories) { const ex = exclude || []; return allKeys(categories).every((k) => ex.includes(k)); }
   function categoryVisible(t, exclude) { return !(exclude || []).includes(catKey(t)); }
 
   // 保存(端末ごと = localStorage)。壊れた値・使えない環境では既定値で動く
@@ -244,6 +247,6 @@
 
   const api = { WORKFLOW, SIDE, norm, same, hint, nextStep, parseDay, dueInfo, ageDays, ageLabel, repoShort, enrich,
     needsAttention, attentionCounts, wipSummary, wouldExceed, filterTasks, scope, columns, catHue, prBadges,
-    NONE, DEFAULT_EXCLUDE, parseQuery, matchesQuery, presets, toggleCategory, describeFilter, categoryVisible, loadFilter, saveFilter, defaultStorage, orderKeys, moveKey, loadOrder, saveOrder, isFiltered, singleCategory };
+    NONE, DEFAULT_EXCLUDE, parseQuery, matchesQuery, presets, toggleCategory, describeFilter, allHidden, categoryVisible, loadFilter, saveFilter, defaultStorage, orderKeys, moveKey, loadOrder, saveOrder, isFiltered, singleCategory };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WaniTasks = api;
 })(typeof window !== "undefined" ? window : globalThis);
